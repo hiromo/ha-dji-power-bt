@@ -9,9 +9,14 @@ notable user impact rather than every internal code change.
 
 ## Unreleased
 
+## 0.7.41 - 2026-12-11
+
 - Lower the experimental off-peak charging minimum override to 0 W on Power
   2000 and Power Auro 2000 Elite. See the [Auro field observations](docs/protocol/model-differences.md#off-peak-charging-power-below-200-w)
   for behavior with and without a bypass load.
+- On Power Auro 2000 Elite, keep the last displayed energy settings for up to
+  25 seconds when a partial configuration report omits them. New settings
+  appear immediately, and writes still use the current report.
 
 ## 0.7.40 - 2026-11-26
 
