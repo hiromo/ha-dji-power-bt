@@ -115,15 +115,6 @@ def manager_runtime_snapshot(manager: Any) -> dict[str, Any]:
         "off_peak_charging_power_step": {
             "configured_w": manager.capabilities.off_peak_charging_power_step_w,
             "source": "model_profile" if manager.capabilities.off_peak_charging_power_step_w is not None else None,
-            "reported_0x1018_offset_34_candidate_w": (
-                cfg.unknown_0x1018_step_candidate_w if cfg else None
-            ),
-            "candidate_matches_configured": (
-                cfg is not None
-                and manager.capabilities.off_peak_charging_power_step_w is not None
-                and cfg.unknown_0x1018_step_candidate_w
-                == manager.capabilities.off_peak_charging_power_step_w
-            ),
         },
         "consecutive_connect_failures": state.consecutive_connect_failures,
         "last_retry_delay_s": state.last_retry_delay_s,

@@ -103,9 +103,25 @@ detailed writer to Confirmed.
 
 ## 0x1018 candidate power fields
 
-Power 2000 `0x1018` includes several watt-looking integers outside the confirmed off-peak power field. Current diagnostics name them only as candidates, including a value around offset 30, a possible step/granularity at offset 34, and tail values.
+**Observed** in a publicly shared Power 2000 capture
+on firmware `01.00.1500`. Each row lists three little-endian 32-bit words
+at decimal offsets from the start of the `0x1018` value.
 
-The writer must continue changing only confirmed fields. Do not use the candidate at offset 30 as the active off-peak charging power.
+| Offsets | Observed values | Interpretation in order |
+|---|---|---|
+| 4, 8, 12 | 2300, 600, 2300 | **Confirmed** scheduled charging maximum, minimum and setting (W) |
+| 18, 22, 26 | 2300, 600, 1500 | **Hypothesis** time-of-use (TOU) charging maximum, minimum and setting (W) |
+| 30, 34, 38 | 800, 10, 600 | **Hypothesis** grid-tied TOU discharge maximum, minimum and setting (W) |
+
+The repeated layout suggests that offset 34 (`0x22`, bytes `0a 00 00 00`)
+could represent a 10 W discharge minimum. The capture varied modes only.
+Its numerical match with the scheduled charging step does not establish a
+shared meaning. The tail word at offset 81 (`0x51`) remains **Unknown**.
+
+Compare DJI Home captures while varying each TOU setpoint independently.
+Check whether offsets 26 and 38 follow the respective settings and whether
+offset 34 tracks the app's discharge minimum across units with different limits.
+Preserve these candidate bytes on writes. Do not assume the same layout on Auro.
 
 ## Battery status and high-temperature charging inhibit
 

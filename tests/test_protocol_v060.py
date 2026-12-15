@@ -297,7 +297,8 @@ def test_power_2000_off_peak_step_is_model_profile_not_runtime_candidate():
     assert power_1000_mini.off_peak_charging_power_step_w is None
 
 
-def test_0x1018_offset_34_is_retained_as_diagnostic_candidate_only():
+@pytest.mark.parametrize("raw_value", [10, 50])
+def test_0x1018_offset_34_is_retained_as_diagnostic_candidate_only(raw_value):
     value = bytearray(0x56)
     value[1] = 0x02
     value[2] = 0x01
@@ -305,11 +306,18 @@ def test_0x1018_offset_34_is_retained_as_diagnostic_candidate_only():
     value[4:8] = (1500).to_bytes(4, "little")
     value[8:12] = (600).to_bytes(4, "little")
     value[12:16] = (1000).to_bytes(4, "little")
-    value[34:38] = (10).to_bytes(4, "little")
+    value[34:38] = raw_value.to_bytes(4, "little")
 
     cfg = protocol.parse_power_config(tlv(0x1018, bytes(value)), source_cmd_id=0x60)
-    assert cfg.unknown_0x1018_step_candidate_w == 10
-    assert cfg.as_dict()["unknown_0x1018_step_candidate_w"] == 10
+    key = "unknown_0x1018_power_w_at_34_candidate"
+    assert cfg.as_dict()[key] == raw_value
+    block = next(row for row in cfg.unknown_0x1018_power_block if row["offset"] == 34)
+    assert block["name"] == key
+    assert block["u32le"] == raw_value
+    assert block["raw_hex"] == value[34:38].hex(" ")
+
+    updated = protocol.update_0x1018_off_peak_power(bytes(value), 610, step_w=10)
+    assert updated == value[:12] + (610).to_bytes(4, "little") + value[16:]
 
 
 def test_off_peak_power_uses_explicit_step_from_minimum():

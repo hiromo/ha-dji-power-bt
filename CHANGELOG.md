@@ -9,6 +9,12 @@ notable user impact rather than every internal code change.
 
 ## Unreleased
 
+- Diagnostics now report `0x1018` offset 34 as
+  `config.unknown_0x1018_power_w_at_34_candidate` (formerly
+  `config.unknown_0x1018_step_candidate_w`). Removed
+  `reported_0x1018_offset_34_candidate_w` and `candidate_matches_configured`
+  from `off_peak_charging_power_step`. The charging step remains unchanged.
+
 ## 0.7.41 - 2026-12-11
 
 - Lower the experimental off-peak charging minimum override to 0 W on Power

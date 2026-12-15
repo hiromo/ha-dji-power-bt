@@ -178,15 +178,11 @@ Current confirmed control fields include scheduled/disabled energy mode, peak-di
 Only the confirmed off-peak power field is changed by the writer. Other power-looking fields around offsets 30/34 and in the tail remain diagnostic-only candidates.
 
 Power 2000's numeric entity uses a fixed verified model-profile step of 10 W.
-Diagnostics compare that profile against the unresolved offset-34 candidate:
-
-```text
-off_peak_charging_power_step.configured_w
-off_peak_charging_power_step.reported_0x1018_offset_34_candidate_w
-off_peak_charging_power_step.candidate_matches_configured
-```
-
-Do not enable an unknown model or derive its write step solely from offset 34.
+Diagnostics report the step and its source under `off_peak_charging_power_step`
+(`configured_w` and `source`). The independent value at offset 34 appears in
+`config.unknown_0x1018_power_w_at_34_candidate`. See the
+[TOU hypothesis](unknowns.md#0x1018-candidate-power-fields).
+Do not use offset 34 to enable a model or derive its write step.
 
 ## Runtime mode gating
 

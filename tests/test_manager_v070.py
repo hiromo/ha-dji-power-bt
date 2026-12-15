@@ -1166,6 +1166,25 @@ def test_repeated_0x66_body_uses_structural_fast_path_and_preserves_latest_times
     asyncio.run(scenario())
 
 
+def test_off_peak_step_diagnostics_use_only_the_model_profile() -> None:
+    async def scenario() -> None:
+        item = make_manager()
+        value = bytearray(_scheduled_1018_value())
+        value[34:38] = (50).to_bytes(4, "little")
+        item.state.config = load("protocol").parse_power_config(
+            bytes.fromhex("18 10 56 00") + value, source_cmd_id=0x62
+        )
+        snapshot = load("manager_diagnostics").manager_runtime_snapshot(item)
+        assert snapshot["config"]["unknown_0x1018_power_w_at_34_candidate"] == 50
+        assert snapshot["off_peak_charging_power_step"] == {
+            "configured_w": 10,
+            "source": "model_profile",
+        }
+        assert item.off_peak_charging_power_step_w == 10
+
+    asyncio.run(scenario())
+
+
 def test_manager_diagnostics_snapshot_uses_precise_connection_semantics_and_shared_tuning() -> None:
     async def scenario() -> None:
         diagnostics_mod = load("manager_diagnostics")

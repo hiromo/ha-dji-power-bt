@@ -61,9 +61,7 @@ _CAPABILITIES_BY_MODEL_CODE: dict[int, DjiPowerCapabilities] = {
         has_xt60_accessory=True,
         has_tariff_slots=True,
         has_off_peak_charging=True,
-        # Confirmed on Power 2000. 0x1018 offset 34 currently also reports
-        # 10, but that field remains diagnostic-only until its semantics are
-        # confirmed across additional models.
+        # Verified on Power 2000 independently of 0x1018 offset 34.
         off_peak_charging_power_step_w=10,
         has_peak_discharging=True,
         has_energy_optimization=True,

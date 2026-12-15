@@ -539,7 +539,7 @@ class PowerConfig:
     off_peak_charging_power_w: int | None = None
 
     unknown_0x1018_power_w_at_30_candidate: int | None = None
-    unknown_0x1018_step_candidate_w: int | None = None
+    unknown_0x1018_power_w_at_34_candidate: int | None = None
     unknown_0x1018_power_block: list[dict[str, Any]] = field(default_factory=list)
     tariff_slots: list[TariffSlot] = field(default_factory=list)
 
@@ -660,7 +660,7 @@ class PowerConfig:
             "charging_modes": [item.as_dict() for item in self.charging_modes],
             "charging_modes_unparsed_hex": self.charging_modes_unparsed_hex,
             "unknown_0x1018_power_w_at_30_candidate": self.unknown_0x1018_power_w_at_30_candidate,
-            "unknown_0x1018_step_candidate_w": self.unknown_0x1018_step_candidate_w,
+            "unknown_0x1018_power_w_at_34_candidate": self.unknown_0x1018_power_w_at_34_candidate,
             "unknown_0x1018_power_block": self.unknown_0x1018_power_block,
             "tariff_slots": [slot.as_dict() for slot in self.tariff_slots],
             "tariff_summary": self.tariff_summary,
@@ -916,7 +916,7 @@ def parse_power_config(payload: bytes, *, source_cmd_id: int) -> PowerConfig:
         if len(value) >= 34:
             cfg.unknown_0x1018_power_w_at_30_candidate = u32le(value, 30)
         if len(value) >= 38:
-            cfg.unknown_0x1018_step_candidate_w = u32le(value, 34)
+            cfg.unknown_0x1018_power_w_at_34_candidate = u32le(value, 34)
         cfg.unknown_0x1018_power_block = parse_0x1018_unknown_power_block(value)
 
     tlv_101e = find_first_tlv(payload, 0x101E, min_length=10)
@@ -937,7 +937,7 @@ def parse_0x1018_unknown_power_block(value: bytes) -> list[dict[str, Any]]:
         (0x16, 4, "unknown_block_candidate_a_min_w"),
         (0x1A, 4, "unknown_block_candidate_b_max_or_default_w"),
         (0x1E, 4, "unknown_0x1018_30_34_w_candidate"),
-        (0x22, 4, "unknown_step_or_granularity_candidate"),
+        (0x22, 4, "unknown_0x1018_power_w_at_34_candidate"),
         (0x26, 4, "unknown_block_candidate_c_min_w"),
         (0x51, 4, "unknown_tail_power_w_candidate"),
     ]
