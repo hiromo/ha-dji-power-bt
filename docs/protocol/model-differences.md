@@ -4,7 +4,7 @@
 
 | Code | Model | Current support confidence |
 |---:|---|---|
-| `0x91` | DJI Power 1000 | discovery/basic conservative profile; model-specific tables not fully verified |
+| `0x91` | DJI Power 1000 | currently unsupported with the communication module |
 | `0x94` | DJI Power 2000 | primary verified model |
 | `0x97` | DJI Power 1000 V2 | discovery/basic conservative profile; model-specific tables not fully verified |
 | `0x98` | DJI Power 1000 Mini | primary verified model |
@@ -12,8 +12,12 @@
 
 Unknown model codes receive a conservative default capability set.
 
-Real-hardware testing covers Power 2000, Power Auro 2000 Elite and Power 1000 Mini. Power 1000 and Power 1000 V2 keep conservative profiles until their
-model-specific configuration and control tables receive equivalent validation.
+Real-hardware testing covers Power 2000, Power Auro 2000 Elite and Power 1000
+Mini. Power 1000 V2 keeps a conservative profile until its model-specific
+configuration and control tables receive equivalent validation.
+
+The integration recognizes model code `0x91` for the original Power 1000.
+This does not imply support for the station paired with the communication module.
 
 ## Static capability hints
 

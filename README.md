@@ -16,9 +16,11 @@ Real-hardware testing covers:
 - DJI Power Auro 2000 Elite
 - DJI Power 1000 Mini
 
-DJI Power 1000 and DJI Power 1000 V2 also support discovery with a limited
-feature set. See [model differences](docs/protocol/model-differences.md) for
-capabilities and verification by model.
+DJI Power 1000 V2 supports discovery with a limited feature set.
+
+The original **DJI Power 1000 with the communication module is currently
+unsupported**. See [model differences](docs/protocol/model-differences.md)
+for capabilities and verification by model.
 
 ## Requirements and connection model
 
@@ -298,7 +300,7 @@ continuously written to disk.
 
 - Grid-Tied ESS remains unsupported.
 - Private DJI account/token endpoints may change.
-- Power 1000, Power 1000 V2, and unknown models use conservative support.
+- Power 1000 V2 and unknown models use conservative capability profiles.
 - Incomplete nested configuration tables are not written.
 - DJI Home Bluetooth and this integration cannot share one station connection.
 - Pair keys in config entries require protected hosts and backups.
