@@ -38,6 +38,7 @@ from .protocol_config import (
     make_tariff_slots_from_periods, make_tariff_slots_from_preset,
     parse_0x100d_output_states, parse_0x1017_time_slot, parse_0x1018_unknown_power_block,
     parse_0x101e_charging_modes, parse_0x63_write_result, parse_power_config,
+    parse_sdc_diagnostics, parse_station_diagnostics,
     update_0x1005_charge_limit, update_0x1005_discharge_limit,
     update_0x1018_energy_optimization_mode, update_0x1018_off_peak_charge_enabled,
     update_0x1018_off_peak_power, update_0x1018_peak_discharge_enabled,

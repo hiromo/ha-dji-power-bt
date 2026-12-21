@@ -29,7 +29,9 @@ This weakens an exclusively model-static interpretation of the whole tuple.
 **Hypothesis:** byte 6 may reflect attached modules or configuration; a
 same-station detach/reattach comparison is needed before calling it a count.
 
-These bytes differ by model while the last two bytes currently match. They may describe a product/platform family, hardware revision, application schema generation, or related metadata.
+**Observed (2026-12-21)** with one expansion row and the same station firmware,
+the tuple was `13 01 01`. The two single-pack observations weaken the
+hypothesis that byte 6 is simply the number of connected battery units.
 
 Do not call them a protocol version yet.
 
@@ -56,9 +58,12 @@ Current examples have differed at the trailing byte:
 ```text
 Power 2000      ... 00
 Power 1000 Mini ... 01
+Power Auro 2000 Elite ... 01
 ```
 
-This looks flag-like but the parent record meaning is unresolved. Do not use it as a capability gate yet.
+The [first three timeout values](packet-format.md#power-2000-timeouts-0x100c)
+matched DJI Home on Power 2000. **Hypothesis** byte 12 is a temperature
+unit selector. Compare a unit change before assigning a meaning.
 
 ## Returned configuration-key set
 
@@ -78,6 +83,13 @@ meaning to an output-only switch without a controlled input-side capture.
 ## Unresolved Power 2000 key 0x1019
 
 Present in current Power 2000 config responses, absent in current Mini responses. Meaning unresolved.
+
+**Observed (2026-12-21)** the 20-byte value contained four 0x101A rows,
+one byte each, with values 2, 3, 4 and 5. **Hypothesis** these enumerate
+interface types (AC outlet, USB-A, USB-C, SDC). No per-port index or
+separate state byte is visible. Auro reported values 2 through 7 with an
+empty 0x1001 and no type 6 or 7 switch rows. This list alone does not
+identify switchable ports. A pack-free Power 2000 comparison is still needed.
 
 ## Detailed 0x1016 tariff-table write limits
 
@@ -194,6 +206,42 @@ before assigning a semantic label or using this byte for availability/control.
 
 ## Power 2000 station and expansion-battery fields
 
+### Standby investigation (2026-12-21)
+
+**Observed** the latest 0x62 contained one 0x100F in 0x1001, empty 0x1004,
+0x100A and 0x100B, and a 13-byte 0x100C with three little-endian u32
+values 1800, 60, 1800 and final byte 0. Both 0x1007 and 0x1009 match
+a publicly available configuration sample
+without a 0x1001 row. This does not establish the physical setup for that sample.
+The latest 0x60 was a targeted 0x1004 response. The initial broad response
+was unavailable. No complete inventory of readable settings can be inferred.
+
+**Observed** the operator matched the [device, screen and AC timeouts](packet-format.md#power-2000-timeouts-0x100c)
+of 30, 1 and 30 minutes to DJI Home.
+**Unknown** whether the station starts its idle timer with a pack attached.
+The two pack records both end in 1. Neither establishes a sleep control.
+
+**Observed by the operator** with AC input connected and the battery below
+full, disabling Energy Saver initiates charging. This invalidates a zero-input
+comparison. For an AC-connected comparison keep the same non-charging schedule
+and verify actual input and output throughout. To isolate Energy Saver, disconnect
+AC input in both runs, disable AC output and verify zero external input/output.
+Keep pack configuration, SoC, temperature and firmware comparable. Observe
+beyond the device timeout. Record shutdown separately from screen blanking
+or BLE loss. Test pack presence separately with the same energy settings.
+Compare the initial broad 0x60 and successive 0x62 records locally, omitting
+identifiers. A change with load alone cannot establish a writable setting.
+
+### SDC switch discovery
+
+**Hypothesis**
+Rule 11 plus unique type 5 rows with state 1 or 2 may indicate individual
+SDC control in DJI Home. Compare `state.sdc_diagnostics` across separate
+sessions with and without the pack on the same firmware, alongside the
+controls shown in DJI Home. The effect on standby consumption is **Unknown**.
+
+### Pack measurements
+
 The [single-accessory conclusions](telemetry.md#power-2000-with-one-power-expansion-battery-2000)
 distinguish combined SoC from the **Inferred** station-only
 `soc_duplicate_percent_candidate`. Accessory SN and firmware app-label
@@ -211,9 +259,8 @@ Remaining **Unknowns** and discriminating experiments:
   establish `0x3020[11]` count scope, `0x1000[6]`, 0x100F leading-byte meaning,
   record repetition, ordering, and stable identity. A value of 1 with one
   accessory does not alone prove an accessory count.
-- Retain before/after-update values for the now app-matched accessory firmware
-  `10.03.00.15`. Do not infer normal accessory power behavior
-  from this software-version-error sample.
+- Cross-check the December firmware string and cycle candidate independently.
+  September's software-version-error sample alone cannot establish normal behavior.
 - Establish aggregate-SoC weighting/rounding and per-record update cadence;
   equal nominal capacity and nonsynchronous screenshots do not prove a formula.
 - Determine whether accessory power appears in SDC records in other states;

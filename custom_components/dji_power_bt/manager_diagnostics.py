@@ -23,6 +23,8 @@ def manager_runtime_snapshot(manager: Any) -> dict[str, Any]:
     """Return one manager's unredacted bounded runtime snapshot."""
     state = manager.state
     cfg = state.config
+    station = state.station_diagnostics
+    rules = station.get("station_rules")
     return {
         "connected": state.connected,
         "ble_enabled": state.ble_enabled,
@@ -141,6 +143,12 @@ def manager_runtime_snapshot(manager: Any) -> dict[str, Any]:
         "timezone_offset_min": cfg.timezone_offset_min if cfg else None,
         "metrics": state.metrics.as_dict(),
         "config": cfg.as_dict() if cfg else None,
+        "station_rules": list(rules) if rules is not None else None,
+        "station_rules_source": station.get("station_rules_source"),
+        "sdc_diagnostics": {
+            "rule_11": station.get("rule_11"),
+            "output_table": station.get("output_table"),
+        } if manager.model_code == 0x94 else None,
         "latest_safe_payloads": manager.latest_payloads,
         "hms_0x66": manager.hms_diagnostics,
         "payload_capture": manager.payload_capture_info,

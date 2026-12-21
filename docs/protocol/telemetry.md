@@ -39,17 +39,21 @@ status diagnostic sensor.
 - **Inferred:** `0x3020[5:9]`, currently named
   `soc_duplicate_percent_candidate`, is station-only SoC, not a duplicate.
 - **Observed:** `0x62` contains an accessory table `0x1001 -> 0x100F`.
-  Accessory serial-number and firmware fields match the app's labels;
-  SoC, capacity, and temperature interpretations remain **Inferred**.
+  The operator matched 66% pack SoC and 21.2 °C to DJI Home in December.
+  The reported capacity matches 2048 Wh. September's firmware matched the
+  app. December's firmware and the cycle count candidate remain unchecked.
   See the [field layout](packet-format.md#power-2000-accessory-table-0x1001--0x100f).
 - **Unknown:** aggregate-SoC calculation and `battery_unit_count` scope.
   A value of 1 with two physical batteries does not establish a total count.
   Missing SDC power records do not establish accessory disconnection or zero
   energy transfer.
 
-These conclusions cover one hardware/firmware combination with accessory
-software-version error `28000023`; normal post-update behavior, multiple
-accessories, and other station models remain unverified.
+The first sample had accessory software-version error `28000023`.
+**Observed (2026-12-21)** with pack firmware `10.03.00.23`, HA reported
+63% combined, 61% station candidate, `battery_unit_count` 1 and no individual
+SDC power readings. Total output was 298 W, including 289 W at the AC outlet.
+The 0x62 pack sample preceded the 0x61 metrics by 25 seconds. This is a
+loaded sample and cannot establish idle loss or simultaneous pack power.
 
 ### Power 2000 status-field correlations
 

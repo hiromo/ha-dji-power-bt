@@ -74,6 +74,18 @@ The integration provides scanning helpers because some payloads include outer he
 
 For nested tables that are written back (`0x100D`, `0x101E`), parsing is stricter: records must form a complete contiguous table of the expected nested record ID. Any unexpected nested ID, malformed length, or tail is retained as unparsed diagnostic hex and disables write-back.
 
+## Station rules candidate in 0x100E
+
+**Inferred** decoding for read-only diagnostics on all models.
+Interpret a top-level 0x100E as a
+u16le byte length followed by ASCII hex with an optional final NUL included
+in that length. Decoded bytes contain a u16le rule count and a little-endian
+mask. List each set bit below the count, starting at bit 0 of the first
+mask byte. Ignore padding bits and retain unknown rule numbers. Rule 11
+requires a count above 11 and bit 3 in the second mask byte.
+Reject a mask shorter than the declared rule count requires. Keep raw 0x100E
+redacted regardless of whether this interpretation succeeds.
+
 ## Common 16-byte keyed header
 
 Configuration writes and observed 0x66 reports use a common-looking 16-byte prefix. Current write construction uses a keyed header beginning with:
@@ -127,12 +139,28 @@ The semantics of alarm IDs, sensor indexes, and report levels remain reverse-eng
 
 Other fields in this record are intentionally not assigned production semantics yet. Several are strong product/revision/capability candidates; see `unknowns.md`.
 
+## Power 2000 timeouts (0x100C)
+
+**Observed (2026-12-21)** on Power 2000 firmware `01.00.1500`. The operator
+checked all three decoded values against DJI Home. The 13-byte 0x62 value
+contains three little-endian u32 candidates in seconds, followed by a byte.
+
+| Offset | Bytes | DJI Home setting | Matched value |
+|---:|---|---|---|
+| 0 | `08 07 00 00` | Device auto power off | 1800 s (30 min) |
+| 4 | `3c 00 00 00` | Screen timeout | 60 s (1 min) |
+| 8 | `08 07 00 00` | AC output auto off | 1800 s (30 min) |
+| 12 | `00` | Unknown | Unverified |
+
+The field order remains **Inferred**.
+The device and AC settings were equal. A capture with different values
+would distinguish their offsets independently. These settings alone do
+not establish when the station starts the idle timer.
+
 ## Power 2000 accessory table 0x1001 / 0x100F
 
-**Observed structure and app-matched identity fields; other field meanings
-Inferred from one accessory capture.**
-The [Single-accessory conclusions](telemetry.md#power-2000-with-one-power-expansion-battery-2000)
-has the following complete nested table in the latest 0x62 report:
+**Observed** in the September and December 2026 [single-pack reports](telemetry.md#power-2000-with-one-power-expansion-battery-2000).
+Both 0x62 messages contained this complete nested table:
 
 ```text
 01 10 37 00       outer ID 0x1001, length 55
@@ -144,23 +172,25 @@ value, excluding both TLV headers. Only non-identifying bytes are reproduced;
 the original bytes `[15:31]` contain the accessory serial-number ASCII field and are
 deliberately omitted here.
 
-| Offset | Size | Observed bytes/value | Candidate meaning / evidence status |
+| Offset | Size | September / December | Meaning and evidence |
 |---:|---:|---|---|
 | 0 | 1 | `01` | **Hypothesis:** accessory index 1; could also be a type/status value |
-| 1 | 4 | `18 15 00 00` = 5400 | **Inferred:** accessory SoC / 100 = 54% |
-| 5 | 2 | `00 00` | **Unknown** |
+| 1 | 2 | 5400 / 6600 | **Observed:** dividing by 100 gives 54% / 66%. The operator matched 66% to DJI Home. Field width remains **Inferred**. |
+| 3 | 4 | zero in both | **Unknown** |
 | 7 | 4 | `00 08 00 00` = 2048 | **Observed:** matches the accessory capacity of 2048 Wh in both app screens; little-endian Wh interpretation remains **Inferred** from one capacity |
-| 11 | 4 | `00 00 00 00` | **Unknown** |
+| 11 | 4 | 0 / 39 | **Inferred:** cycle count candidate, no app comparison |
 | 15 | 16 | 14 ASCII characters, then two NUL bytes; SN omitted | **Observed:** exact match to expansion battery 1 SN in the device-information screen |
-| 31 | 2 | `c4 09` = 2500 | **Inferred:** accessory temperature / 100 = 25.0 C |
+| 31 | 2 | 2500 / 2120 | **Observed:** dividing by 100 gives 25.0 / 21.2 °C. The operator matched 21.2 °C to DJI Home. |
 | 33 | 1 | `01` | **Unknown** |
-| 34 | 16 | ASCII `10.03.00.15`, then five NUL bytes | **Observed:** exact match to the app's expansion-battery firmware version |
+| 34 | 16 | ASCII `10.03.00.15` / `10.03.00.23` | **Observed:** September matched the app. December firmware was not cross-checked. |
 | 50 | 1 | `01` | **Unknown** |
 
 The app-label matches associate this record with expansion battery 1.
-This remains one hardware/firmware combination, not repeated validation across
-accessories or firmware updates. No serial-number value or identifying source
-artifact is retained in this documentation.
+No serial-number value or identifying source artifact is retained here.
+
+The two-byte SoC interpretation remains **Inferred**.
+Both samples also fit the earlier four-byte interpretation because bytes
+3–4 are zero. The final byte remains uninterpreted.
 
 Numeric candidates use little-endian decoding. Signedness of temperature,
 record ordering, index stability, and multi-accessory repetition have not

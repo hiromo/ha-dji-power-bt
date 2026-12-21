@@ -21,6 +21,7 @@ from .protocol import (
     DEFAULT_STATUS_REQUEST_PAYLOAD, DumlFrame, PowerConfig, TariffSlot,
     build_duml_frame,
     find_first_tlv, parse_0x63_write_result, parse_power_config, parse_realtime_metrics,
+    parse_station_diagnostics,
     tariff_schedule_signature, write_result_ok,
 )
 from .write_policy import ACTIVE_WRITE_VERIFICATION, WriteVerificationPolicy, snapshot_is_fresh
@@ -166,6 +167,9 @@ class ManagerTransportMixin:
             )
 
     def _apply_config(self, cfg: PowerConfig, *, source: str, notify: bool = True) -> None:
+        self.state.station_diagnostics.update(
+            parse_station_diagnostics(cfg, include_sdc=self.model_code == 0x94)
+        )
         self._update_energy_display_grace(cfg, source)
         self._observe_off_peak_report(cfg)
         self.state.config = cfg

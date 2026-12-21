@@ -798,6 +798,73 @@ def parse_0x100d_output_states(
     return states, unparsed
 
 
+def _decode_station_rules(value: bytes) -> list[int] | None:
+    """Return set bit indices within the declared count, or None for invalid data."""
+    if len(value) < 2 or u16le(value, 0) != len(value) - 2:
+        return None
+    text = value[2:].removesuffix(b"\x00")
+    try:
+        rules = bytes.fromhex(text.decode("ascii"))
+    except ValueError:
+        return None
+    if len(rules) < 2 or len(text) != 2 * len(rules):
+        return None
+    count = u16le(rules, 0)
+    if len(rules) < 2 + (count + 7) // 8:
+        return None
+    return [n for n in range(count) if rules[2 + n // 8] & (1 << (n % 8))]
+
+
+def parse_station_diagnostics(cfg: PowerConfig, *, include_sdc: bool = False) -> dict[str, Any]:
+    """Return only observed, top-level station records, independent of write state."""
+    if cfg.source_cmd_id not in (0x60, 0x62):
+        return {}
+    body = cfg.source_payload
+    # Bare 0x10xx TLVs can also have length 16. Never scan inside their values.
+    if body[1:2] != b"\x10":
+        if body[2:4] == b"\x10\x00":
+            body = body[16:]
+        elif cfg.source_cmd_id == 0x60 and body[6:8] == b"\x10\x00":
+            body = body[20:]
+    records = iter_tlvs(body)
+    if not records or records[-1][1] + len(records[-1][2]) != len(body):
+        return {}
+
+    result: dict[str, Any] = {}
+    source = f"0x{cfg.source_cmd_id:02x}"
+    rules = [value for key, _, value in records if key == 0x100E]
+    if rules:
+        decoded = _decode_station_rules(rules[0]) if len(rules) == 1 else None
+        result["station_rules"] = decoded
+        result["station_rules_source"] = source
+        if include_sdc:
+            result["rule_11"] = {
+                "source": source,
+                "present": 11 in decoded if decoded is not None else None,
+            }
+    if not include_sdc:
+        return result
+    tables = [value for key, _, value in records if key == 0x100D]
+    if tables:
+        rows, tail = parse_0x100d_output_states(tables[0])
+        table: dict[str, Any] = {"source": source, "complete": len(tables) == 1 and tail is None}
+        for port in (1, 2):
+            matches = [
+                {"raw_state": row.raw_state, "enabled": row.enabled}
+                for row in rows
+                if row.interface_type == 5 and row.port_index == port
+            ]
+            table[f"sdc{port}"] = matches if len(tables) == 1 else None
+        result["output_table"] = table
+    return result
+
+
+def parse_sdc_diagnostics(cfg: PowerConfig) -> dict[str, Any]:
+    """Keep the existing Power 2000 diagnostic subset."""
+    data = parse_station_diagnostics(cfg, include_sdc=True)
+    return {key: data[key] for key in ("rule_11", "output_table") if key in data}
+
+
 def parse_0x101e_charging_modes(
     value: bytes,
 ) -> tuple[list[ChargingModeOption], str | None]:

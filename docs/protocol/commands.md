@@ -40,8 +40,11 @@ Known parsed records include:
 - `0x1000`: base information including firmware strings;
 - `0x1005`: charge/discharge limits;
 - `0x1006`: retained for safe write preservation where present;
+- `0x100C`: [device, screen and AC timeouts](packet-format.md#power-2000-timeouts-0x100c), app-matched on Power 2000;
 - `0x100D`: nested output-interface state table (`0x1014` records);
-- `0x100E`: known identifier/command companion record; redact in diagnostics;
+- `0x100E`: redacted identifier/command companion record. For incoming
+  0x60/0x62 only, see the [station rules candidate](packet-format.md#station-rules-candidate-in-0x100e).
+  Never derive station capabilities from the 0x63 command companion.
 - `0x1015`: device timezone offset in minutes;
 - `0x1017`: tariff time-slot record;
 - `0x1018`: scheduled-energy, off-peak charging and peak discharging settings on Power 2000 and Power Auro 2000 Elite;
@@ -99,8 +102,7 @@ once immediately after the write acknowledgement.
 
 **Observed (Power 2000 with one expansion battery, 2026-09-26):** the latest
 0x62 contains a `0x1001` table with one `0x100F` record absent from the latest
-0x60 reply in that diagnostic. Accessory battery fields are **Inferred** from
-this record; see [layout and limitations](packet-format.md#power-2000-accessory-table-0x1001--0x100f).
+0x60 reply in that diagnostic. See the [December app comparison and field limitations](packet-format.md#power-2000-accessory-table-0x1001--0x100f).
 They are not currently exposed by the configuration parser. This difference
 does not establish command-exclusive availability or a writable table.
 

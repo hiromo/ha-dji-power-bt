@@ -298,6 +298,34 @@ Sensitive data policy:
 - exclude authentication command 0x6A payloads;
 - redact known identifier TLV 0x100E.
 
+### Station rules on all models
+
+Download entry diagnostics while connected. `state.station_rules` lists
+the zero-based rule numbers reported by the station in ascending order.
+An empty list means a valid mask with no rules set. Null means unknown.
+`state.station_rules_source` is null before a rule record arrives, then
+`0x60` or `0x62`. A source with a null list indicates an invalid or
+duplicate rule record. No additional read or payload capture is needed.
+These numbers are diagnostic evidence only. Entity creation, availability
+and write behavior still follow the existing model and runtime checks.
+
+### Power 2000 SDC diagnostics
+
+Download entry diagnostics while connected and inspect `state.sdc_diagnostics`
+on Power 2000. No payload capture or additional BLE request is required.
+Each section retains the latest observation of its own key from a structurally
+valid configuration message. Its `source` identifies the 0x60 read or 0x62
+report. Sections start at null and reset with the BLE protocol session.
+
+- `rule_11.present` is true or false for a decoded rule set. Null means
+  the rule record was ambiguous or could not be decoded.
+- `output_table.sdc1` and `output_table.sdc2` list matching 0x1014 rows
+  (type 5, indices 1 and 2). Each has `raw_state` and `enabled` (1 true,
+  2 false, otherwise null). Multiple rows indicate duplicates. Duplicate
+  tables yield null lists. Only treat an empty list as absent from this
+  report when `complete` is true. Completeness describes parsing of the
+  reported table, not hardware support.
+
 Payload capture uses a bounded in-memory ring buffer and does not continuously
 write capture files. The disabled-by-default diagnostic button starts the
 default capture; `dji_power_bt.start_protocol_capture` allows explicit duration and

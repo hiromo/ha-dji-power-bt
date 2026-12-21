@@ -35,6 +35,19 @@ Current profile:
 - AC output control
 - energy optimization control
 
+#### Power 2000 SDC controls
+
+**Unknown** whether Rule 11 or individual SDC switch rows vary with pack
+attachment or firmware on Power 2000.
+The [read-only diagnostics](../implementation/home-assistant.md#power-2000-sdc-diagnostics)
+do not enable switches or establish that a port can isolate a battery.
+
+**Observed (2026-12-21)** on Power 2000 firmware `01.00.1500`, communication
+firmware `03.03.0000`, with one expansion row reporting `10.03.00.23`.
+The 0x62 diagnostics reported Rule 11 false. The complete seven-byte 0x100D
+contained only AC outlet 1 (type 2, state 1). Neither SDC port had a row.
+This resolves the question for this sample only.
+
 #### First single-expansion-battery observation (2026-09-26)
 
 **Observed:** Power 2000 firmware `01.00.1500` / communication firmware
@@ -129,6 +142,30 @@ following model-specific evidence. This is a partial list of reported keys.
 | `0x1018` | The scheduled-energy record is 103 bytes. It includes the off-peak charging power setting. |
 | `0x1026` | A separate 29-byte record carries the ordinary **Recharging Power** setting. |
 | `0x102A` | A fresh `0x62` report verified the flat-rate electricity price and currency. The tested `0x60` read omitted this key. |
+
+#### Capability checks against the 2026-12-21 Auro report
+
+**Observed** by replaying the exported 0x62 on firmware `01.00.0300` through
+the read parser. The last 0x60 contained only an empty 0x1004. Treating that
+targeted reply as the entire feature list would lose the following evidence.
+
+| Record | Observation |
+|---|---|
+| 0x100D | Complete, unique AC outlet × 1 (off), USB-A × 2, USB-C × 3 and SDC × 2 (all on). |
+| 0x1018 | Availability byte 1, scheduled, peak discharge on, off-peak charge off, 1020 W in the reported 600–1440 W range. |
+| 0x1016, 0x102A | Two valid 15-byte rows with unset period prices and a separate explicit zero EUR flat rate. |
+| 0x1021, 0x101C, 0x101D | Low battery alarm off, AC auto-restoration off, cable safety check on. |
+| 0x101E | Two 0x101F rows, 1000 W and 2000 W. The latter has selection byte 1. |
+| 0x1026 | Ordinary charging power 1000 W, minimum 200 W, maximum 1440 W, step 100 W. |
+
+**Unknown** whether the station rules
+would permit the same controls. The export redacts 0x100E. Rule 5 (Energy
+Saver), 8 (recharge modes), 11 (USB/SDC) and 21 (port write scope) cannot
+be inferred from record presence. The 0x101E selection exceeds the 0x1026
+maximum. Their relationship is **Unknown**. Do not enable Mini's charging
+selector on this evidence or substitute it for either Auro power setting.
+Keep the [verified Auro write formats](commands.md#auro-configuration-writes)
+independent of entity discovery.
 
 See [Auro energy and tariff records](packet-format.md#auro-energy-and-tariff-records)
 and [Auro configuration writes](commands.md#auro-configuration-writes) for capture and readback details.

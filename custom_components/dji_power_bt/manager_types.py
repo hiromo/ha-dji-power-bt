@@ -108,6 +108,7 @@ class DjiPowerState:
     identity_status: str | None = None
 
     config: PowerConfig | None = None
+    station_diagnostics: dict[str, Any] = field(default_factory=dict)
     metrics: RealtimeMetrics = field(default_factory=RealtimeMetrics)
     latest_hms_report: HmsReport | None = None
 

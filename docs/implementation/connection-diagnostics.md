@@ -345,6 +345,17 @@ They are bounded counters/maxima, not a packet history:
 deadlines are independently 10 seconds. Waiting time alone does not show that
 the station or Bluetooth controller has stopped responding.
 
+### Station rules
+
+On every model, `state.station_rules` and `state.station_rules_source`
+describe the most recent top-level 0x100E in an applied configuration
+read or report for this BLE session. Both reset to null with protocol
+state. A message omitting the key leaves both unchanged. A malformed
+or duplicate rule value in a valid envelope replaces the list with null
+and updates the source. See [station rules](home-assistant.md#station-rules-on-all-models)
+for the export contract. Power 2000's existing SDC diagnostic uses the
+same decoded list for Rule 11.
+
 ### Export redaction
 
 Before Home Assistant exports the snapshot, the integration:

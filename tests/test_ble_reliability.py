@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import sys
 from copy import deepcopy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -41,6 +42,138 @@ def response(command: int, payload: bytes, seq: int = 1):
         sender=0xAB, receiver=0x02, seq=seq, cmd_type=0x80,
         cmd_set=0x5A, cmd_id=command, payload=payload,
     ))
+
+
+@pytest.mark.parametrize("value, expected", [
+    (b"\x08\x000c000008", True),
+    (b"\x09\x000c000000\x00", False),
+    (b"\x08\x000b000008", False),
+    (b"\x06\x000c0000", None),
+    (b"\x08\x000c0000zz", None),
+    (b"\x06\x000c000008", None),
+])
+def test_sdc_rule_11(value, expected):
+    payload = tlv(0x100E, value)
+    cfg = protocol.parse_power_config(payload, source_cmd_id=0x62)
+    assert protocol.parse_sdc_diagnostics(cfg) == {
+        "rule_11": {"source": "0x62", "present": expected}
+    }
+    for invalid in (payload + b"\xff", tlv(0x1001, payload)):
+        cfg = protocol.parse_power_config(invalid, source_cmd_id=0x62)
+        assert protocol.parse_sdc_diagnostics(cfg) == {}
+    cfg = protocol.parse_power_config(payload, source_cmd_id=0x63)
+    assert protocol.parse_sdc_diagnostics(cfg) == {}
+
+
+@pytest.mark.parametrize("model", [0x91, 0x94, 0x97, 0x98, 0x9E, 0xFF])
+def test_station_rules_are_session_scoped_and_diagnostic_only(model):
+    async def scenario():
+        class Entry(base.FakeEntry):
+            data = dict(base.FakeEntry.data, model_code=model)
+
+        item = base.manager_mod.DjiPowerManager(
+            base.FakeHass(asyncio.get_running_loop()), Entry(),
+            connection_operation_lock=asyncio.Lock(),
+        )
+        capabilities = item.capabilities
+
+        def snapshot():
+            return base.load("manager_diagnostics").manager_runtime_snapshot(item)
+
+        assert snapshot()["station_rules"] is None
+        assert snapshot()["station_rules_source"] is None
+        header = protocol.build_keyed_header(timestamp_ms=0)
+        rules = tlv(0x100E, b"\x0d\x00200021092080\x00")
+        cfg = protocol.parse_power_config(bytes(4) + header + rules, source_cmd_id=0x60)
+        item._apply_config(cfg, source="0x60_initial", notify=False)
+        item._handle_unsolicited_frame(response(0x62, header + tlv(0x1004, b"")))
+        data = snapshot()
+        assert data["station_rules"] == [0, 5, 8, 11, 21, 31]
+        assert data["station_rules_source"] == "0x60"
+        if model == 0x94:
+            assert data["sdc_diagnostics"]["rule_11"]["present"] is True
+        else:
+            assert data["sdc_diagnostics"] is None
+        item._handle_unsolicited_frame(response(0x62, tlv(0x100E, b"\x06\x000300f8")))
+        assert snapshot()["station_rules"] == []
+        assert snapshot()["station_rules_source"] == "0x62"
+        for invalid in (rules + rules, tlv(0x100E, b"\x06\x001000ff")):
+            item._handle_unsolicited_frame(response(0x62, rules))
+            item._handle_unsolicited_frame(response(0x62, invalid))
+            assert snapshot()["station_rules"] is None
+            assert snapshot()["station_rules_source"] == "0x62"
+        item._handle_unsolicited_frame(response(0x62, rules))
+        item._reset_protocol_state()
+        assert snapshot()["station_rules"] is None
+        assert snapshot()["station_rules_source"] is None
+        assert item.capabilities == capabilities
+
+    asyncio.run(scenario())
+
+
+def test_station_rule_export_keeps_raw_record_redacted(monkeypatch):
+    monkeypatch.setitem(
+        sys.modules, "homeassistant.components.diagnostics",
+        SimpleNamespace(async_redact_data=lambda data, keys: data),
+    )
+    diagnostics = base.load("diagnostics")
+
+    async def scenario():
+        item = base.make_manager()
+        value = b"\x08\x000c000008"
+        payload = tlv(0x100E, value)
+        frame = protocol.build_duml_frame(
+            sender=0xAB, receiver=0x02, seq=1, cmd_type=0x80,
+            cmd_set=0x5A, cmd_id=0x62, payload=payload,
+        )
+        item._on_notify("test", bytearray(frame))
+        entry = SimpleNamespace(data={}, runtime_data=item)
+        state = (await diagnostics.async_get_config_entry_diagnostics(item.hass, entry))["state"]
+        assert state["station_rules"] == [11]
+        exported = state["latest_safe_payloads"]["rx_0x62"]["payload_hex"]
+        assert bytes.fromhex(exported) == tlv(0x100E, b"*" * len(value))
+
+    asyncio.run(scenario())
+
+
+def test_power_2000_sdc_diagnostics_follow_device_reports_only():
+    async def scenario():
+        item = base.make_manager()
+
+        def snapshot():
+            return base.load("manager_diagnostics").manager_runtime_snapshot(item)["sdc_diagnostics"]
+
+        empty = {"rule_11": None, "output_table": None}
+        assert snapshot() == empty
+        header = protocol.build_keyed_header(timestamp_ms=0)
+        rules = tlv(0x100E, b"\x08\x000c000008")
+        item._handle_unsolicited_frame(response(0x62, header + rules))
+        rows = tlv(0x1014, bytes((5, 1, 1))) + tlv(0x1014, bytes((5, 2, 2)))
+        payload = bytes(4) + header + tlv(0x100D, rows)
+        cfg = protocol.parse_power_config(payload, source_cmd_id=0x60)
+        item._apply_config(cfg, source="0x60_initial", notify=False)
+        cfg.output_interface_states.clear()
+        assert snapshot() == {
+            "rule_11": {"source": "0x62", "present": True},
+            "output_table": {
+                "source": "0x60", "complete": True,
+                "sdc1": [{"raw_state": 1, "enabled": True}],
+                "sdc2": [{"raw_state": 2, "enabled": False}],
+            },
+        }
+        assert not item.capabilities.has_sdc_control
+        row = tlv(0x1014, bytes((5, 1, 9)))
+        item._handle_unsolicited_frame(response(0x62, tlv(0x100D, row + row + b"\xff")))
+        assert snapshot()["output_table"] == {
+            "source": "0x62", "complete": False,
+            "sdc1": [{"raw_state": 9, "enabled": None}] * 2, "sdc2": [],
+        }
+        item._handle_unsolicited_frame(response(0x62, rules + rules))
+        assert snapshot()["rule_11"]["present"] is None
+        item._reset_protocol_state()
+        assert snapshot() == empty
+
+    asyncio.run(scenario())
 
 
 @pytest.mark.parametrize("method,current,changed,key", [
