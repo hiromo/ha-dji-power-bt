@@ -8,7 +8,7 @@
 | `0x94` | DJI Power 2000 | primary verified model |
 | `0x97` | DJI Power 1000 V2 | discovery/basic conservative profile; model-specific tables not fully verified |
 | `0x98` | DJI Power 1000 Mini | primary verified model |
-| `0x9E` | DJI Power Auro 2000 Elite | hardware-tested charging power, tariff presets and electricity prices |
+| `0x9E` | DJI Power Auro 2000 Elite | primary verified model |
 
 Unknown model codes receive a conservative default capability set.
 
