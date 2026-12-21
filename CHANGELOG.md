@@ -9,6 +9,10 @@ notable user impact rather than every internal code change.
 
 ## Unreleased
 
+- Reconnect backoff now resets after 60 continuous seconds of readiness.
+  Short-lived links and failed health checks advance the existing 10, 20,
+  30 and 60 second retry sequence alongside failed connection attempts.
+
 - Diagnostics now report `0x1018` offset 34 as
   `config.unknown_0x1018_power_w_at_34_candidate` (formerly
   `config.unknown_0x1018_step_candidate_w`). Removed

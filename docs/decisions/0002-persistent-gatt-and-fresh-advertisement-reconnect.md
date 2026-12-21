@@ -17,7 +17,7 @@ Early implementations could become unstable after one DJI Power device was inten
 - Discard the pre-disconnect BLEDevice and require a fresh connectable advertisement received after the disconnect.
 - Wait up to 60 seconds for that fresh advertisement.
 - Pass `max_attempts=2` to `establish_connection()`; the dependency may apply a separate transient-error retry budget.
-- Use outer backoff `10/20/30/60` seconds, repeating 60 seconds without an attempt limit while BLE remains enabled and the manager is running. Reset progression after full readiness.
+- Use outer backoff `10/20/30/60` seconds, repeating 60 seconds without an attempt limit while BLE remains enabled and the manager is running. Reset progression after 60 continuous seconds in ready so brief successful reconnects cannot restart the sequence.
 - Track expected disconnect callbacks by weak reference and object identity.
 - Do not register a second expected callback when setup-abort cleanup runs after the unexpected callback already retired the same client.
 

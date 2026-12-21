@@ -15,11 +15,19 @@ never edit `.storage` manually or publish the result.
 
 ## Pair-key acquisition methods
 
-The config flow supports three setup paths:
+For normal setup, choose **DJI account (experimental)**. The integration
+retrieves the pair key automatically for the selected station.
 
-1. obtain the pair key from a DJI account through an experimental private DJI Home API flow;
-2. obtain it from an already acquired DJI member token;
-3. enter a known 32-character hexadecimal pair key manually.
+If you cannot use account sign-in, choose one of these alternatives:
+
+- **Existing DJI member token (advanced)** uses a token you already have
+  to retrieve the key from DJI.
+- **Enter a known pair key manually** accepts the station's 32-character
+  hexadecimal key. For a previously configured station, see
+  [Local pair key](#local-pair-key) for storage and recovery.
+
+If setup reopens a previous form, select **Return to authentication method
+selection** and submit the form to choose another method.
 
 The account/member-token paths are setup conveniences only. Normal integration runtime must remain local BLE.
 
@@ -39,16 +47,14 @@ captures, or public automation YAML.
 
 **Confirmed protocol property; security-sensitive**
 
-The second `0x6A` authentication request contains the 32-character pair key as
-ASCII hexadecimal bytes. A user who owns and is authorized to inspect the
-station can therefore recover the key by capturing and analyzing the BLE
-authentication exchange between DJI Home and that station if cloud acquisition
-is no longer available.
-
-This is a last-resort secret-recovery technique, not a diagnostic feature.
-Authentication captures must remain private and should be deleted or encrypted
-after recovery. Never capture traffic belonging to a device or user without
-authorization.
+If cloud lookup is unavailable for a station you own, a last resort is
+capturing and analyzing
+the BLE authentication exchange in an Android Bluetooth HCI snoop log. Disable
+mobile data and Wi-Fi, leave Bluetooth enabled, and connect with DJI Home while
+recording; the second `0x6A` request contains the 32 ASCII hexadecimal key bytes.
+Bug reports and HCI logs can also contain device identifiers, unrelated nearby
+traffic, and other secrets. Inspect only authorized traffic, keep the files
+private, and encrypt or delete them after recovery.
 
 ## Command 0x6A authentication
 

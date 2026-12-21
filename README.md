@@ -25,7 +25,6 @@ capabilities and verification by model.
 - Home Assistant with a nearby local Bluetooth adapter or ESPHome Bluetooth
   Proxy.
 - At least one connection slot per enabled DJI Power config entry.
-- The station's 32-character hexadecimal local pair key.
 
 Each enabled station uses one persistent BLE GATT connection and sends telemetry
 approximately once per second. Every realtime packet is parsed; Home Assistant
@@ -71,41 +70,19 @@ Copy the integration to `/config/custom_components/dji_power_bt/`, restart Home
 Assistant, then add **DJI Power Bluetooth** from **Settings -> Devices &
 services -> Add integration**.
 
-## Initial setup and pair key
+## Initial setup
 
-Setup lists unconfigured, connectable advertisements containing DJI manufacturer
-data (`0x08AA`) and derives the model automatically; no BLE address or model name
-is entered manually. Obtain the device's local pair key by:
+1. Select your station from the devices Home Assistant discovers over Bluetooth.
+   The integration detects the address and model automatically.
+2. Choose **DJI account (experimental)** and sign in with the account you use
+   for the station in DJI Home. Follow any verification prompts.
+3. If prompted, select the same station from your DJI account.
 
-1. Signing in to a DJI account through the unofficial DJI Home private API flow.
-2. Using an existing DJI member token.
-3. Entering a known 32-character hexadecimal pair key.
+The integration retrieves the pairing information automatically during setup.
+You don't need to look up or enter a key yourself. Your DJI sign-in details
+are not saved. After setup, monitoring and control run locally over Bluetooth.
 
-Account and token lookup are setup conveniences and may break if DJI changes its
-private endpoints. Account email, password, CAPTCHA data, and member token are
-not stored. If setup reopens at the previous authentication form, enable
-**Change authentication method** and submit it to return to the method menu.
-
-### Storage and recovery
-
-The pair key is a secret. It is hidden from the GUI, diagnostics, logs, and
-protocol captures; authentication command `0x6A` is excluded from capture.
-Home Assistant stores the key as `data.local_auth_key` in the `dji_power_bt`
-entry under `/config/.storage/core.config_entries`. Administrators may inspect
-that file read-only to recover a known key; never edit `.storage` manually.
-
-Protect the Home Assistant host and backups, and never paste the key into an
-issue, diagnostic bundle, screenshot, capture, or chat. An encrypted password
-manager or secret vault provides a recovery copy if DJI cloud lookup later stops
-working.
-
-For a station you own, a last-resort recovery method is capturing and analyzing
-the BLE authentication exchange in an Android Bluetooth HCI snoop log. Disable
-mobile data and Wi-Fi, leave Bluetooth enabled, and connect with DJI Home while
-recording; the second `0x6A` request contains the 32 ASCII hexadecimal key bytes.
-Bug reports and HCI logs can also contain device identifiers, unrelated nearby
-traffic, and other secrets. Inspect only authorized traffic, keep the files
-private, and encrypt or delete them after recovery.
+If you can't sign in, see [alternative setup and recovery options](docs/protocol/authentication.md#pair-key-acquisition-methods).
 
 ## Main features
 
@@ -302,7 +279,8 @@ turning off Bluetooth on your phone temporarily.
 
 After consecutive BLE connection failures, the integration waits 10, 20, 30,
 and 60 seconds before successive retries. Further failures keep the delay at
-60 seconds. A successful connection resets the delay.
+60 seconds. The delay resets after the station stays ready for 60 continuous
+seconds. Earlier disconnects advance the same retry sequence.
 
 ## Diagnostics and protocol capture
 

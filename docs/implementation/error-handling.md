@@ -37,7 +37,9 @@ Recoverable connection exceptions increment `consecutive_connect_failures`, save
 
 The retry delays are 10, 20, 30, then 60 seconds. Retries continue at the
 60-second cap without an attempt limit while BLE is enabled and the runner is
-active. Full readiness resets the progression.
+active. Setup success clears the consecutive failure count immediately.
+Backoff resets after 60 uninterrupted seconds in ready. Earlier unexpected
+drops and failed health checks advance the same sequence as setup failures.
 
 ## Setup abort
 

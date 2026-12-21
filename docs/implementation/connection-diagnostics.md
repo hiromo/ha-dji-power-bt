@@ -130,8 +130,11 @@ current connection is still failed. Read them together with the current
 readiness fields.
 
 `consecutive_connect_failures` resets after a complete successful setup.
-`last_retry_delay_s` is the most recently selected outer delay and becomes
-`null` after successful setup. `stale_connection_cleanup_count` counts
+`last_retry_delay_s` records the latest setup failure delay and becomes
+`null` after successful setup. Backoff progression persists until 60 seconds
+in ready. For early unexpected disconnects, `reconnect_settle_remaining_s`
+includes any overlapping backoff once the runner processes the callback.
+`stale_connection_cleanup_count` counts
 successful best-effort backend cleanup calls, not proven Bluetooth Proxy slot
 leaks.
 

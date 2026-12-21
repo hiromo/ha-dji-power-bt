@@ -24,7 +24,7 @@ from .const import CHAR_NOTIFY_C305, DJI_COMPANY_ID
 from .manager_constants import (
     ESTABLISH_CONNECTION_MAX_ATTEMPTS, EXPECTED_DISCONNECT_RECORD_TTL_SECONDS,
     FRESH_ADVERTISEMENT_TIMEOUT_SECONDS, NOTIFY_WATCHDOG_TIMEOUT,
-    RECONNECT_BACKOFF_SECONDS,
+    RECONNECT_BACKOFF_SECONDS, RECONNECT_STABLE_READY_SECONDS,
     STALE_CONNECTION_CLEANUP_FIRST_FAILURE_COUNT, STALE_CONNECTION_CLEANUP_INTERVAL,
     START_NOTIFY_TIMEOUT, UNEXPECTED_DISCONNECT_SETTLE_SECONDS,
 )
@@ -200,14 +200,39 @@ class ManagerConnectionMixin:
                 attempt_id=attempt_id,
                 details={"lock_context": context},
             )
+
     async def _run_loop(self) -> None:
+        loop = asyncio.get_running_loop()
         backoff_index = 0
+        ready_since: float | None = None
+
+        def next_delay() -> float:
+            nonlocal backoff_index
+            delay = RECONNECT_BACKOFF_SECONDS[backoff_index]
+            backoff_index = min(backoff_index + 1, len(RECONNECT_BACKOFF_SECONDS) - 1)
+            return delay
+
         while not self._stopping:
             if not self.state.ble_enabled:
                 await asyncio.sleep(1)
                 continue
 
+            if ready_since is not None:
+                # The runner may wake after the threshold even for an earlier drop.
+                dropped = None if self.state.connected else self._unexpected_disconnect_monotonic
+                end = loop.time() if dropped is None else dropped
+                if end - ready_since >= RECONNECT_STABLE_READY_SECONDS:
+                    backoff_index = 0
+                    ready_since = None
+                elif dropped is not None and dropped >= ready_since:
+                    # Overlap backoff with cleanup and the mandatory settle delay.
+                    self._reconnect_not_before_monotonic = max(
+                        self._reconnect_not_before_monotonic or 0.0,
+                        dropped + next_delay(),
+                    )
+
             if not self.state.connected:
+                ready_since = None
                 try:
                     self.state.connection_phase = "connecting"
                     await self._connect_auth_and_init()
@@ -218,10 +243,7 @@ class ManagerConnectionMixin:
                     self.state.last_error = f"{type(exc).__name__}: {exc}"
                     self.state.last_connection_error = self.state.last_error
                     self.state.last_connection_error_at = utcnow_iso()
-                    delay = RECONNECT_BACKOFF_SECONDS[
-                        min(backoff_index, len(RECONNECT_BACKOFF_SECONDS) - 1)
-                    ]
-                    backoff_index += 1
+                    delay = next_delay()
                     self.state.last_retry_delay_s = delay
                     self.state.connection_phase = "backoff"
                     self._record_connection_event(
@@ -262,7 +284,7 @@ class ManagerConnectionMixin:
                     await self._wait_retry_delay(delay)
                     continue
                 else:
-                    backoff_index = 0
+                    ready_since = loop.time()
                     self.state.consecutive_connect_failures = 0
                     self.state.last_retry_delay_s = None
                     self.state.connection_phase = "ready"
@@ -270,6 +292,8 @@ class ManagerConnectionMixin:
 
             health_issue = self._connection_health_issue()
             if health_issue is not None:
+                ready_since = None
+                delay = next_delay()
                 self.state.last_error = health_issue
                 self.state.last_connection_error = health_issue
                 self.state.last_connection_error_at = utcnow_iso()
@@ -286,7 +310,7 @@ class ManagerConnectionMixin:
                 await self.async_disconnect(reason=health_issue)
                 self.state.connection_phase = "backoff"
                 self._notify_listeners()
-                await self._wait_retry_delay(RECONNECT_BACKOFF_SECONDS[0])
+                await self._wait_retry_delay(delay)
                 continue
 
             await asyncio.sleep(1)

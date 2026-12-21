@@ -108,7 +108,17 @@ attempt starts; discovery, setup, and lock waits add elapsed time.
 transient errors with a separate retry budget, so this is not a strict bound
 of two low-level connection attempts.
 
-A successful ready transition resets failure state/backoff progression.
+Ready immediately clears the setup failure count and last setup retry delay.
+The runner resets backoff progression only after 60 continuous seconds in
+ready. Setup time and time spent on earlier links do not count. The runner
+uses the monotonic disconnect callback time even if it wakes later.
+
+Setup failures, failed health checks and unexpected drops before 60 seconds
+share the same delay sequence. For a short-lived link the delay runs from
+the drop, overlapping retired-client cleanup and the mandatory 5-second
+post-cleanup settle period. Both deadlines must pass before waiting for a
+fresh advertisement. A drop after at least 60 seconds in ready uses the
+ordinary settle period alone. The next failed attempt then waits 10 seconds.
 
 ## Connection-operation lock
 

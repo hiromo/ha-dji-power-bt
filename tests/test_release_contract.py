@@ -120,13 +120,23 @@ def test_public_documentation_is_english_and_user_focused() -> None:
         "separate `0x1016/0x1017` records",
         "10, 20, 30, and 60 seconds",
         "Power 1000 Mini charging mode",
-        "/config/.storage/core.config_entries",
-        "capturing and analyzing the BLE authentication exchange",
+        "DJI account (experimental)",
+        "docs/protocol/authentication.md#pair-key-acquisition-methods",
         "DJI Home access over Wi-Fi or the DJI cloud does not occupy",
         "Apache License 2.0",
     )
     for contract in required_readme_contracts:
         assert contract in normalized_readme
+
+    auth_doc = (ROOT / "docs/protocol/authentication.md").read_text()
+    assert "## Pair-key acquisition methods" in auth_doc
+    for detail in (
+        "32-character",
+        "/config/.storage/core.config_entries",
+        "capturing and analyzing the BLE authentication exchange",
+    ):
+        assert detail in " ".join(auth_doc.split())
+        assert detail not in normalized_readme
 
     assert "## v0." not in readme
     assert "Close DJI Home completely" not in readme
