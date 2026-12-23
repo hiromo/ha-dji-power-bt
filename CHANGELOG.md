@@ -9,15 +9,21 @@ notable user impact rather than every internal code change.
 
 ## Unreleased
 
+## 0.7.42 - 2026-12-23
+
 - Reconnect backoff now resets after 60 continuous seconds of readiness.
   Short-lived links and failed health checks advance the existing 10, 20,
   30 and 60 second retry sequence alongside failed connection attempts.
-
+- Diagnostics now include station rules on all models and SDC1 and SDC2
+  output details on Power 2000, without extra Bluetooth requests.
 - Diagnostics now report `0x1018` offset 34 as
   `config.unknown_0x1018_power_w_at_34_candidate` (formerly
   `config.unknown_0x1018_step_candidate_w`). Removed
   `reported_0x1018_offset_34_candidate_w` and `candidate_matches_configured`
   from `off_peak_charging_power_step`. The charging step remains unchanged.
+- Simplified setup instructions and listed Power Auro 2000 Elite among
+  hardware-tested models. The original Power 1000 with the communication
+  module is currently unsupported.
 
 ## 0.7.41 - 2026-12-11
 
