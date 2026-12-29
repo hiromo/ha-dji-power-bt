@@ -24,6 +24,7 @@ from .const import CHAR_NOTIFY_C305, DJI_COMPANY_ID
 from .manager_constants import (
     ESTABLISH_CONNECTION_MAX_ATTEMPTS, EXPECTED_DISCONNECT_RECORD_TTL_SECONDS,
     FRESH_ADVERTISEMENT_TIMEOUT_SECONDS, NOTIFY_WATCHDOG_TIMEOUT,
+    LONG_ABSENCE_SECONDS, MAX_REAPPEARANCE_AGE_SECONDS, REAPPEARANCE_GRACE_SECONDS,
     RECONNECT_BACKOFF_SECONDS, RECONNECT_STABLE_READY_SECONDS,
     STALE_CONNECTION_CLEANUP_FIRST_FAILURE_COUNT, STALE_CONNECTION_CLEANUP_INTERVAL,
     START_NOTIFY_TIMEOUT, UNEXPECTED_DISCONNECT_SETTLE_SECONDS,
@@ -36,6 +37,11 @@ from .manager_utils import (
 from .protocol import DumlReassembler, normalize_address, parse_manufacturer_data
 
 _LOGGER = logging.getLogger(__name__)
+
+
+class _DeviceAbsent(DjiPowerConnectionError):
+    """Normal discovery exhausted its scan and any one-shot fallback."""
+
 
 class ManagerConnectionMixin:
     @property
@@ -452,11 +458,19 @@ class ManagerConnectionMixin:
                         )
                         await self._abort_connection_setup(client)
                         raise
-                    except Exception:
+                    except Exception as exc:
                         self._active_connection_failure_phase = (
                             self._active_connection_failure_phase or self.state.connection_phase
                         )
                         await self._abort_connection_setup(client)
+                        if (
+                            self._active_connection_failure_phase == "authenticating"
+                            and isinstance(exc, TimeoutError)
+                        ):
+                            # Require evidence newer than teardown, including when
+                            # the backend also reported an unexpected disconnect.
+                            self._arm_advertisement_gate(asyncio.get_running_loop().time())
+                            self._record_connection_event("auth_timeout_reconnect_gate_armed")
                         raise
             except asyncio.CancelledError as exc:
                 started = self._active_connection_attempt_started_monotonic
@@ -555,11 +569,67 @@ class ManagerConnectionMixin:
             return await self._wait_for_fresh_advertisement(attempt_id)
 
         self.state.connection_phase = "resolving"
-        return await self._find_device()
+        started = asyncio.get_running_loop().time()
+        try:
+            return await self._find_device()
+        except _DeviceAbsent:
+            # Also cover HA starting while the station is already powered off.
+            if not callable(getattr(bluetooth, "async_register_callback", None)):
+                raise
+        self._arm_advertisement_gate(started)
+        return await self._wait_for_fresh_advertisement(attempt_id)
+
+    def _arm_advertisement_gate(self, since: float) -> None:
+        self._advertisement_gate_since = since
+        self._fresh_advertisement_required = True
+        self._fresh_advertisement_received_at = None
+        self._last_ble_device = None
+        self._cached_device_retry_used = True
+
+    async def _watch_reappearance(self, since: float) -> tuple[BLEDevice, float]:
+        """Keep a single passive subscription until a usable observation or stop."""
+        loop = asyncio.get_running_loop()
+        found: asyncio.Future[tuple[BLEDevice, float]] = loop.create_future()
+
+        def observed(info: Any, _change: Any) -> None:
+            if found.done():
+                return
+            try:
+                if (
+                    info.connectable
+                    and normalize_address(info.address) == self.address
+                    and since < info.time
+                    and 0 <= loop.time() - info.time <= MAX_REAPPEARANCE_AGE_SECONDS
+                ):
+                    found.set_result((info.device, info.time))
+            except (AttributeError, TypeError, ValueError):
+                return
+
+        # Keep a valid observation made during settle/backoff. Clear stale
+        # history so an identical subsequent advertisement can be delivered.
+        current = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
+        if current is not None:
+            observed(current, None)
+        if found.done():
+            return found.result()
+        clear = getattr(bluetooth, "async_clear_advertisement_history", None)
+        if callable(clear):
+            clear(self.hass, self.address)
+        unsubscribe = bluetooth.async_register_callback(
+            self.hass, observed, {"address": self.address, "connectable": True},
+            bluetooth.BluetoothScanningMode.PASSIVE,
+        )
+        try:
+            return await found
+        finally:
+            unsubscribe()
 
     async def _wait_for_fresh_advertisement(self, attempt_id: int) -> BLEDevice:
-        """Wait for a new connectable advertisement after an unexpected disconnect."""
+        """Wait outside the domain lock, keeping the runner as sole setup owner."""
         loop = asyncio.get_running_loop()
+        since = self._advertisement_gate_since
+        if since is None:
+            since = loop.time()
         if self._reconnect_not_before_monotonic is not None:
             remaining = self._reconnect_not_before_monotonic - loop.time()
             if remaining > 0:
@@ -572,14 +642,54 @@ class ManagerConnectionMixin:
                 await asyncio.sleep(remaining)
 
         self.state.connection_phase = "waiting_fresh_advertisement"
+        continuous = callable(getattr(bluetooth, "async_register_callback", None))
         self._record_connection_event(
             "fresh_advertisement_wait_start",
             attempt_id=attempt_id,
             details={
-                "timeout_s": FRESH_ADVERTISEMENT_TIMEOUT_SECONDS,
+                "timeout_s": None if continuous else FRESH_ADVERTISEMENT_TIMEOUT_SECONDS,
             },
         )
 
+        self._notify_listeners()
+        if continuous:
+            device, seen_at = await self._watch_reappearance(since)
+        else:
+            device = await self._legacy_fresh_advertisement(attempt_id)
+            seen_at = loop.time()
+        self._validate_and_record_ble_device(device, resolution="fresh_after_disconnect")
+        self._fresh_advertisement_received_at = utcnow_iso()
+        self._record_connection_event(
+            "fresh_advertisement_received",
+            attempt_id=attempt_id,
+            details={"advertisement_source": self.state.advertisement_source},
+        )
+        _LOGGER.debug(
+            "DJI Power fresh advertisement received for %s via %s",
+            self.address,
+            self.state.advertisement_source,
+        )
+        # Time already spent in backoff counts toward the boot grace.
+        remaining = seen_at + REAPPEARANCE_GRACE_SECONDS - loop.time()
+        if seen_at - since >= LONG_ABSENCE_SECONDS and remaining > 0:
+            self.state.connection_phase = "reappearance_grace"
+            self._record_connection_event(
+                "reappearance_grace_start",
+                details={"grace_s": remaining},
+            )
+            self._notify_listeners()
+            await asyncio.sleep(remaining)
+
+        self._last_ble_device = device
+        self._cached_device_retry_used = False
+        self._fresh_advertisement_required = False
+        self._advertisement_gate_since = None
+        self._reconnect_not_before_monotonic = None
+        self.state.connection_phase = "resolving"
+        return device
+
+    async def _legacy_fresh_advertisement(self, attempt_id: int) -> BLEDevice:
+        """Keep bounded discovery on older stacks without callback registration."""
         clear_history = getattr(
             bluetooth, "async_clear_advertisement_history", None
         )
@@ -613,38 +723,10 @@ class ManagerConnectionMixin:
                 )
                 raise DjiPowerConnectionError(
                     "No fresh connectable advertisement was received after the "
-                    "unexpected BLE disconnect"
+                    "reconnect gate was armed"
                 ) from exc
-            device = service_info.device
-            self._validate_and_record_ble_device(
-                device, resolution="fresh_after_disconnect"
-            )
-        else:
-            # Compatibility fallback for older Home Assistant releases. The target
-            # release supports async_process_advertisements; this branch avoids a
-            # hard import failure while still forbidding the manager's cached device.
-            self._last_ble_device = None
-            device = await self._find_device(allow_cached=False)
-
-        self._last_ble_device = device
-        self._cached_device_retry_used = False
-        self._fresh_advertisement_required = False
-        self._reconnect_not_before_monotonic = None
-        self._fresh_advertisement_received_at = utcnow_iso()
-        self.state.connection_phase = "resolving"
-        self._record_connection_event(
-            "fresh_advertisement_received",
-            attempt_id=attempt_id,
-            details={
-                "advertisement_source": self.state.advertisement_source,
-            },
-        )
-        _LOGGER.debug(
-            "DJI Power fresh advertisement received for %s via %s",
-            self.address,
-            self.state.advertisement_source,
-        )
-        return device
+            return service_info.device
+        return await self._find_device(allow_cached=False)
 
     async def _establish_client(self, device: BLEDevice) -> BleakClient:
         self._record_connection_event(
@@ -780,7 +862,7 @@ class ManagerConnectionMixin:
             self.state.connected = False
             self.state.authenticated = False
             self.state.connection_phase = "disconnecting"
-            if not preserve_reconnect_gate:
+            if not preserve_reconnect_gate or self._unexpected_disconnect_monotonic is None:
                 self.state.last_disconnect_reason = reason
                 self.state.last_disconnect_at = utcnow_iso()
             self._last_notify_monotonic = None
@@ -825,6 +907,7 @@ class ManagerConnectionMixin:
                 self._retired_client = None
             if not preserve_reconnect_gate:
                 self._fresh_advertisement_required = False
+                self._advertisement_gate_since = None
                 self._unexpected_disconnect_monotonic = None
                 self._reconnect_not_before_monotonic = None
             _LOGGER.debug("DJI Power disconnected: %s", reason)
@@ -1028,12 +1111,7 @@ class ManagerConnectionMixin:
             self._unexpected_disconnect_monotonic
             + UNEXPECTED_DISCONNECT_SETTLE_SECONDS
         )
-        self._fresh_advertisement_required = True
-        self._fresh_advertisement_received_at = None
-        # A BLEDevice resolved before this disconnect may point at a client/backend
-        # lifecycle that is still being torn down. Never use it for the next link.
-        self._last_ble_device = None
-        self._cached_device_retry_used = True
+        self._arm_advertisement_gate(self._unexpected_disconnect_monotonic)
         self._fail_pending_requests(DjiPowerConnectionError("unexpected BLE disconnect"))
         self._cancel_write_verifications()
         self._cancel_ack_tasks()
@@ -1051,7 +1129,8 @@ class ManagerConnectionMixin:
             details={
                 "settle_seconds": UNEXPECTED_DISCONNECT_SETTLE_SECONDS,
                 "fresh_advertisement_timeout_s": (
-                    FRESH_ADVERTISEMENT_TIMEOUT_SECONDS
+                    None if callable(getattr(bluetooth, "async_register_callback", None))
+                    else FRESH_ADVERTISEMENT_TIMEOUT_SECONDS
                 ),
             },
         )
@@ -1135,7 +1214,7 @@ class ManagerConnectionMixin:
         self.state.last_device_resolution = "unavailable"
         self.state.identity_status = "address_unavailable"
         reason = self._reachability_diagnostics()
-        raise DjiPowerConnectionError(
+        raise _DeviceAbsent(
             f"DJI Power {self.address} is not reachable via Home Assistant Bluetooth"
             + (f": {reason}" if reason else "")
         )

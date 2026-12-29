@@ -23,6 +23,7 @@ initial_config
 ready
 disconnect_settle
 waiting_fresh_advertisement
+reappearance_grace
 backoff
 disconnecting
 ```
@@ -40,6 +41,9 @@ The retry delays are 10, 20, 30, then 60 seconds. Retries continue at the
 active. Setup success clears the consecutive failure count immediately.
 Backoff resets after 60 uninterrupted seconds in ready. Earlier unexpected
 drops and failed health checks advance the same sequence as setup failures.
+After an authentication response timeout, cleanup and backoff precede
+the fresh-advertisement check. Waiting for a powered-off station through
+the passive subscription does not create additional failures.
 
 ## Setup abort
 

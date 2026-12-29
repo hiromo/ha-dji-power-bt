@@ -284,6 +284,14 @@ and 60 seconds before successive retries. Further failures keep the delay at
 60 seconds. The delay resets after the station stays ready for 60 continuous
 seconds. Earlier disconnects advance the same retry sequence.
 
+After a disconnect or authentication response timeout, the integration
+waits for a new connectable advertisement. It also watches for a station
+that was already off when Home Assistant started. While waiting, the manager
+does not count repeated failures. After at least 60 seconds of absence, it
+allows five seconds from the returning advertisement before connecting.
+If the station remains silent, check whether another Bluetooth client is
+connected. The integration cannot wake a powered-off station over BLE.
+
 ## Diagnostics and protocol capture
 
 Home Assistant diagnostics contain connection phases, reconnect and failure

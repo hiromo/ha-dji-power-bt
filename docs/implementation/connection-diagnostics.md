@@ -97,6 +97,7 @@ Current `connection_phase` values are:
 | `ready` | Authentication and initial configuration completed. |
 | `disconnect_settle` | The post-unexpected-disconnect settle delay is active. |
 | `waiting_fresh_advertisement` | A new connectable advertisement is required. |
+| `reappearance_grace` | A station returned after extended absence and GATT setup is delayed briefly. |
 | `backoff` | The outer retry delay is active. |
 | `disconnecting` | Intentional or cleanup teardown is in progress. |
 
@@ -179,7 +180,7 @@ was operating. It is more precise than guessing from the exception text.
 | `retired_client_id` | Process-local correlation ID for the retired object. |
 | `retired_client_is_connected` | Best-effort backend state for the retired object. |
 | `expected_disconnect_client_count` | Live clients whose intentional disconnect callback is still expected. |
-| `fresh_advertisement_required` | Reconnect is gated until a post-disconnect advertisement arrives. |
+| `fresh_advertisement_required` | Discovery, disconnect or authentication timeout requires fresh evidence. Remains true through startup grace. |
 | `fresh_advertisement_received_at` | Wall-clock time of the last accepted fresh advertisement. |
 | `last_unexpected_disconnect_age_s` | Monotonic age since the latest unexpected callback in this manager runtime. |
 | `reconnect_settle_remaining_s` | Remaining settle delay while the fresh-advertisement gate is active. |
@@ -244,11 +245,17 @@ Important event families are:
   `disconnect_sequence_complete` for teardown ownership;
 - `unexpected_disconnect_reconnect_gate_armed`,
   `unexpected_disconnect_settle_start`, `fresh_advertisement_wait_start`,
-  `fresh_advertisement_wait_timeout`, and `fresh_advertisement_received` for
+  `auth_timeout_reconnect_gate_armed`, `fresh_advertisement_wait_timeout`,
+  `fresh_advertisement_received` and `reappearance_grace_start` for
   reconnect gating;
 - `retry_scheduled`, `connection_health_failed`,
   `cached_ble_device_used`, and `stale_disconnect_callback_ignored` for
   recovery and exceptional paths.
+
+The passive subscription reports null for `fresh_advertisement_timeout_s`
+and the wait event's `timeout_s`. Only bounded compatibility waits emit
+`fresh_advertisement_wait_timeout`. The grace event records the remaining
+delay in `grace_s`. Attempt duration includes time waiting for reappearance.
 
 The event-name set is extensible. Adding an event is compatible; renaming or
 removing an established event used for field diagnosis requires corresponding

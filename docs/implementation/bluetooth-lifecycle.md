@@ -70,15 +70,42 @@ On an unexpected callback for the active client:
 9. arm a 5-second settle delay;
 10. require a **fresh connectable advertisement received after the disconnect** before reconnecting.
 
-The fresh advertisement wait has a 60-second timeout.
+## Waiting for a powered-off station
+
+An unexpected disconnect sets the freshness boundary at the disconnect
+callback. A response timeout during authentication sets a new boundary
+after setup cleanup and discards the resolved device. The ordinary setup
+failure still advances backoff once. An initial configuration timeout or
+an explicit authentication rejection alone does not trigger this rule.
+
+On HA with callback registration, the runner checks the most recent
+connectable observation after settle/backoff. It must match the exact
+address, be strictly newer than the boundary and be at most 60 seconds old.
+If none qualifies, clear stale history where supported and subscribe once
+in PASSIVE mode with the same checks, including on replay. The manager
+waits until a qualifying observation or cancellation. Absence alone consumes
+no retry budget, increments no failure counters and creates no periodic
+warnings. The callback only resolves a future. The runner unsubscribes in
+either case. Disabling BLE or unloading cancels the runner before teardown.
+
+If at least 60 seconds separate the boundary and the accepted advertisement,
+allow five seconds from that observation for startup. Time already elapsed
+counts toward the grace period. The gate stays armed through this delay.
+Neither the wait nor the delay holds the domain connection-operation lock.
+The interval is a proxy for absence. It cannot identify the actual power
+state or distinguish manual and automatic shutdown.
 
 Normal discovery first uses HA's current connectable device for the exact
 address. If absent, it awaits `async_process_advertisements` for the configured
 scan timeout capped at 15 seconds, retaining the existing one-shot cached-device
 fallback. Supported HA versions use event-driven waiting; the one-second poll
 remains only as a compatibility fallback when that API is unavailable.
-Unexpected-disconnect resolution still uses the separate history-clearing,
-settle, and fresh-advertisement gate; it cannot use the cached fallback.
+When normal discovery exhausts these options, the same passive wait starts
+with the beginning of discovery as its boundary. This covers HA startup
+with the station off. A missing scanner still follows ordinary error handling.
+Gated discovery cannot use the manager's cached fallback. Older stacks
+without callback registration retain the previous bounded discovery and
+retry path (60 seconds with `async_process_advertisements`).
 
 Address-only waits remain PASSIVE. They do not require scan-response fields.
 ACTIVE requests an additional active sweep on supported HA scanners; it is not
@@ -159,7 +186,11 @@ For recovery counters, client ownership after cleanup, and failure categories, s
 
 ## Real-world validated behavior
 
-The current reconnect design has been observed recovering a Power 1000 Mini unexpected disconnect automatically through settle -> fresh advertisement -> GATT -> authentication -> initial config -> ready, with no retained expected/retired clients afterward.
+Before the December 29 recovery changes, a Power 1000 Mini recovered
+automatically through settle -> fresh advertisement -> GATT -> authentication
+-> initial config -> ready, with no retained expected/retired clients afterward.
+The continuous subscription, authentication timeout gate and reappearance
+grace have simulated lifecycle coverage. Hardware validation remains pending.
 
 Simultaneous persistent connections to multiple DJI Power stations have also
 been validated with real hardware. The shared domain lock serializes only

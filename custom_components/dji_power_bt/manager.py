@@ -176,6 +176,7 @@ class DjiPowerManager(ManagerConnectionMixin, ManagerPayloadMixin, ManagerTransp
         self._unexpected_disconnect_monotonic: float | None = None
         self._reconnect_not_before_monotonic: float | None = None
         self._fresh_advertisement_required = False
+        self._advertisement_gate_since: float | None = None
         self._fresh_advertisement_received_at: str | None = None
 
     @property
