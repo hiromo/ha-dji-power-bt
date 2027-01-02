@@ -61,6 +61,19 @@ def test_manufacturer_model_detection():
     assert capabilities.capabilities_for_model_code(0x98).usb_c_input is True
 
 
+def test_maintenance_charge_base_record():
+    header = bytes.fromhex("00 00 10 00") + bytes(12)
+    for cmd, prefix in ((0x60, bytes.fromhex("02 00 00 00") + header), (0x62, header)):
+        for code, expected in ((1, False), (2, True), (0, None), (3, None), (255, None)):
+            record = tlv(0x1000, bytes(52) + bytes([code]))
+            cfg = protocol.parse_power_config(prefix + record, source_cmd_id=cmd)
+            assert cfg.maintenance_charging is expected
+        active = tlv(0x1000, bytes(52) + b"\x02")
+        for body in (b"", active[:-1], tlv(0x1000, bytes(52)), active * 2,
+                     tlv(0x1001, active), tlv(0x3050, bytes(6) + b"\x05")):
+            assert protocol.parse_power_config(prefix + body, source_cmd_id=cmd).maintenance_charging is None
+
+
 def test_firmware_and_timezone_config_decode():
     base = bytearray(40)
     base[7:23] = b"01.00.1100\x00".ljust(16, b"\x00")

@@ -44,10 +44,17 @@ Observed Power 2000 and Power 1000 Mini values contain additional fields around:
 - bytes 0..3: printable two-character-looking value plus NULs; possible region/product channel/variant;
 - bytes 40..43: model-dependent integer-like value; appears more like a rating/capacity than a version;
 - bytes 44..46: model-dependent unknown;
-- bytes 47..50: currently common integer-like value in compared units;
-- byte 52: Power 2000/Mini difference; possible feature/family flag.
+- bytes 47..50: currently common integer-like value in compared units.
 
 Keep these raw/diagnostic until multi-model evidence exists.
+
+### 0x1000 byte 52
+
+The [January observations](model-differences.md#maintenance-comparison-across-models-2027-01-02)
+show a change on the same Power 2000, weakening the static family-flag
+hypothesis. **Inferred:** maintenance active (`02`) or inactive (`01`).
+Compare both transitions with ordinary charging, idle and low-SoC recovery
+on each model. Meaning on Mini and other models remains **Unknown**.
 
 ## 0x100C trailing byte
 
@@ -61,9 +68,14 @@ Power 1000 Mini ... 01
 Power Auro 2000 Elite ... 01
 ```
 
-The [first three timeout values](packet-format.md#power-2000-timeouts-0x100c)
-matched DJI Home on Power 2000. **Hypothesis** byte 12 is a temperature
-unit selector. Compare a unit change before assigning a meaning.
+Byte 12 stayed constant per device across both [timeout patterns](packet-format.md#timeout-settings-0x100c)
+on 2027-01-02. Later that day the operator changed temperature units twice
+on each device. **Confirmed** only byte 12 changed in the 13-byte value
+during those six writes. The operator confirmed selecting Fahrenheit then
+Celsius on each model. All three read back `02` then `01`, respectively.
+**Unknown** meaning of `00`.
+Power 2000 retained `00` through the first three timeout edits, then
+changed to `02` and `01`. Preserve the original byte on timeout edits.
 
 ## Returned configuration-key set
 
@@ -175,8 +187,7 @@ case exists.
 Recommended discriminating captures:
 
 1. ordinary off-peak or manually initiated AC charging without the banner;
-2. periodic full-charge maintenance with the banner (one sample now recorded
-   below; synchronized start/end transitions are still needed);
+2. periodic full-charge maintenance with the banner and synchronized start/end transitions;
 3. ultralow-SoC recovery below and above `discharge limit + 5%`;
 4. one-second 0x61 snapshots immediately before and after the banner clears,
    ideally while holding power direction constant;
@@ -195,6 +206,14 @@ and 1,500 W AC input. Nearby DJI Home imagery explicitly says maintenance
 charging to 100%. The latest 0x66 is empty; its retained history contains only
 one nonempty ID, `0x28000023`, before a reception gap. No new maintenance HMS
 ID was found. See the [analysis and appendable code catalog](hms-codes.md).
+
+**Observed (2027-01-02):** [two additional pairs](hms-codes.md#2027-01-02-maintenance-charge-comparison)
+show `05` with the banner, including a Power 2000 with all-zero 0x3010.
+The earlier 0x3010 difference below applies to September only. The meaning
+of Power 2000 HMS `0x28000007` seen earlier that morning is **Unknown**.
+
+Keep `0x3050[6]` diagnostic-only. Compare it with `0x1000[52]` and the app
+at each transition, especially when the two fields disagree.
 
 **Hypothesis:** offset 6 value `05` represents a maintenance-charge state or
 reason, distinct from the earlier low-SoC protective-charge value `02`.

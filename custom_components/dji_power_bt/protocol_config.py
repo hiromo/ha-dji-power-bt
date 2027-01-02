@@ -6,10 +6,24 @@ from dataclasses import dataclass, field
 from datetime import time as dt_time
 from decimal import Decimal, InvalidOperation
 import time
+from struct import Struct
 from typing import Any
 
 from .protocol_common import INTERFACE_TYPE_NAMES, u16le, u32le
 from .protocol_frame import find_first_tlv, find_tlvs, iter_tlvs
+
+_DISPLAY_RECORD = Struct("<IIIB")
+_POWER_TIMEOUTS = {
+    "30_min": 1800, "1_h": 3600, "3_h": 10800, "5_h": 18000, "12_h": 43200, "never": 0,
+}
+# Field index in the shared 0x100C record and selectable wire values.
+DISPLAY_SETTINGS = {
+    "device_timeout": (0, _POWER_TIMEOUTS),
+    "screen_timeout": (1, {
+        "10_s": 10, "30_s": 30, "1_min": 60, "5_min": 300, "30_min": 1800, "never": 0,
+    }),
+    "ac_output_timeout": (2, _POWER_TIMEOUTS),
+}
 
 DEFAULT_STATUS_REQUEST_PAYLOAD = bytes.fromhex(
     "0000"
@@ -496,6 +510,14 @@ class PowerConfig:
     def charging_power(self) -> ChargingPower | None:
         return ChargingPower.from_record(self.setting_records.get(0x1026))
 
+    def display_option(self, field: str) -> str | None:
+        raw = self.setting_records.get(0x100C)
+        if raw is None or len(raw) != _DISPLAY_RECORD.size:
+            return None
+        index, options = DISPLAY_SETTINGS[field]
+        current = _DISPLAY_RECORD.unpack(raw)[index]
+        return next((name for name, value in options.items() if value == current), None)
+
     def energy_switch(self, key: int) -> bool | None:
         value = self.setting_records.get(key)
         if value is None or value[0] != 1:
@@ -542,6 +564,7 @@ class PowerConfig:
     unknown_0x1018_power_w_at_34_candidate: int | None = None
     unknown_0x1018_power_block: list[dict[str, Any]] = field(default_factory=list)
     tariff_slots: list[TariffSlot] = field(default_factory=list)
+    maintenance_charging: bool | None = None
 
     @property
     def secondary_firmware(self) -> str | None:
@@ -934,7 +957,7 @@ def parse_power_config(payload: bytes, *, source_cmd_id: int) -> PowerConfig:
             cfg.output_table_unparsed_hex,
         ) = parse_0x100d_output_states(tlv_100d[1])
 
-    # Only accept writable properties at outer TLV boundaries.
+    # Only accept base status and writable properties at outer TLV boundaries.
     body = payload
     if source_cmd_id == 0x60 and payload[4:8] == b"\x00\x00\x10\x00":
         body = payload[20:]
@@ -942,6 +965,17 @@ def parse_power_config(payload: bytes, *, source_cmd_id: int) -> PowerConfig:
         body = payload[16:]
     lengths = {**ENERGY_SWITCH_LENGTHS, 0x1026: 29, 0x102A: 6}
     outer = iter_tlvs(body)
+    display = [value for key, _, value in outer if key == 0x100C]
+    if (
+        source_cmd_id in (0x60, 0x62)
+        and len(display) == 1 and len(display[0]) == _DISPLAY_RECORD.size
+        and outer[-1][1] + len(outer[-1][2]) == len(body)
+    ):
+        cfg.setting_records[0x100C] = display[0]
+    bases = [value for key, _, value in outer if key == 0x1000]
+    if source_cmd_id in (0x60, 0x62) and len(bases) == 1 and len(bases[0]) >= 53:
+        cfg.maintenance_charging = {1: False, 2: True}.get(bases[0][52])
+
     for key, _, value in outer:
         if lengths.get(key) == len(value):
             cfg.setting_records[key] = value
@@ -1119,6 +1153,26 @@ def build_keyed_header(*, timestamp_ms: int | None = None) -> bytes:
     if timestamp_ms is None:
         timestamp_ms = int(time.time() * 1000)
     return b"\x00\x00\x10\x00" + int(timestamp_ms).to_bytes(8, "little") + b"\x00" * 4
+
+
+def build_display_setting_payload(
+    raw: bytes, field: str, option: str, *, timestamp_ms: int | None = None,
+) -> tuple[bytes, bytes]:
+    """Change one timeout and copy the other fields, including the unit byte, verbatim."""
+    if len(raw) != _DISPLAY_RECORD.size:
+        raise ValueError("Incomplete 0x100C record")
+    if field not in DISPLAY_SETTINGS or option not in DISPLAY_SETTINGS[field][1]:
+        raise ValueError("Invalid display setting")
+    index, options = DISPLAY_SETTINGS[field]
+    offset = index * 4
+    updated = raw[:offset] + options[option].to_bytes(4, "little") + raw[offset + 4:]
+    # All three models send the longer companion after the setting.
+    payload = (
+        build_keyed_header(timestamp_ms=timestamp_ms)
+        + _make_tlv(0x100C, updated)
+        + _make_tlv(0x100E, b"\x0c\x00" + b"1f00efffff7f")
+    )
+    return payload, updated
 
 
 def make_0x100e_command_write_tlv() -> bytes:
@@ -1359,6 +1413,7 @@ def parse_0x63_write_result(payload: bytes) -> dict[str, Any]:
     supported = {
         0x1005,
         0x1006,
+        0x100C,
         0x100D,
         0x100E,
         0x1016,

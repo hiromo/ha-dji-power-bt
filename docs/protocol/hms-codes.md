@@ -13,6 +13,7 @@ separate table below; they are not HMS IDs.
 
 | HMS ID | Wire ID bytes (u32le) | Observed model | Sensor / level / reserved | Meaning and confidence | Evidence / limitations |
 |---|---|---|---|---|---|
+| `0x28000007` | `07 00 00 28` | Power 2000, `01.00.1500` | `3 / 0 / 0` | **Unknown** | [January 2 history](#2027-01-02-maintenance-charge-comparison). No simultaneous app evidence. |
 | `0x28000023` | `23 00 00 28` | Power 2000 | `3 / 0 / 0` | **Observed:** DJI Home identifies an SDC-connected accessory software-version error | [App-matched observation](telemetry.md#observed-hms-code-0x28000023). Also retained in the September 26 history below; exact incompatible versions and clearance cause remain unknown. |
 | `0x28000037` | `37 00 00 28` | Power 1000 Mini | `3 / 0 / 0` | **Unknown:** intermittent alarm during a high-load appliance run | [Comparison](telemetry.md#observed-hms-code-0x28000037): absent during a later approximately 981 W / 48.0 C run; not established as a simple high-temperature or high-load warning. |
 | `0x28000038` | `38 00 00 28` | Power 2000 | `3 / 0 / 0` | **Hypothesis:** one ultralow-SoC / low-cell-voltage recovery phase | [Recovery history](unknowns.md#power-2000-hms-alarm-0x28000038): 324 reports on firmware `01.00.1500`; cleared before protective charging and Energy Saver unavailability ended. Not a demonstrated maintenance-charge code. |
@@ -27,13 +28,13 @@ with repeated device evidence; parser success confirms structure, not meaning.
 ## Charging-state candidates (command 0x61, not HMS codes)
 
 Offsets are zero-based within the TLV value, excluding the four-byte TLV
-header. These observations are limited to Power 2000 firmware `01.00.1500`.
+header. The initial observations are from Power 2000 firmware `01.00.1500`.
 
 | Field / value | Observed context | Interpretation status | Evidence |
 |---|---|---|---|
 | `0x3050[6] = 0x00` | 10% SoC; AC input stopped; peak-period discharge; banner cleared | **Observed** correlation; generic state meaning **Unknown** | [Earlier paired capture](unknowns.md#power-2000-0x30204-and-0x30506) |
 | `0x3050[6] = 0x02` | 5% SoC; protective AC charging; Energy Saver unavailable | **Observed** correlation; ordinary AC charging vs protective recovery remains **Unknown** | Same paired capture |
-| `0x3050[6] = 0x05` | 70% SoC; operator identifies maintenance charging; DJI Home says this charge will reach 100% | **Observed** value; **Hypothesis:** maintenance-charge state/reason, potentially a compound value rather than an enum | September 26 observation below |
+| `0x3050[6] = 0x05` | DJI Home shows maintenance charging to 100% on Power 2000 and Auro 2000 Elite | **Observed** association; exclusivity and duration **Unknown** | September 26 and January 2 below |
 
 Append status candidates by command, record ID, offset, and raw value. Do not
 assign a fabricated `0x280000xx` ID to a telemetry status. In particular,
@@ -146,3 +147,32 @@ One contemporaneous app/diagnostic pair does not establish those semantics.
 
 These candidates remain diagnostic-only and do not authorize new controls,
 automatic error labels, or a change to entity availability.
+
+## 2027-01-02 maintenance-charge comparison
+
+**Observed** in two supplied DJI Home screenshots and nearby HA exports.
+Both screens explicitly identify maintenance charging to 100% and show
+Energy Saver unavailable. Times are +09:00, using screenshot filenames and
+HA reception times. The paired samples are 8 and 27 seconds apart respectively.
+
+| Model / firmware | App time | Latest 0x61 / 0x66 | SoC (both) | 0x3050 value | 0x3020[4] | HMS body |
+|---|---|---|---|---|---|---|
+| Power 2000 (`0x94`) / `01.00.1500` | 12:10:47 | 12:10:55 | 75% | `02 01 02 02 00 00 05` | `01` | `00 00 00 00` |
+| Auro 2000 Elite (`0x9E`) / `01.00.0400` | 12:10:40 | 12:11:07 | 87% | `02 01 02 02 01 00 05 00 00 00 00 00` | `01` | `00 00 00 00` |
+
+Both exports show a 100% charge limit and scheduled optimization. Neither
+setting distinguishes maintenance. Power 2000 has an all-zero 0x3010 this
+time, unlike September. Auro has identifier-like data there (omitted).
+
+Power 2000 retained nine reports of `00 00 01 00 07 00 00 28 03 00 00 00`
+at 10:47:32–10:47:40, bracketed by empty reports. The final empty pattern
+spans 10:47:41–12:10:55 (4,875 reports). Auro retained only the empty
+pattern (53,014 reports). Neither export contains a separate frame capture.
+These histories cannot establish when maintenance started or exclude gaps.
+
+**Inferred:** offset 6 correlates with maintenance on these builds. It remains
+diagnostic-only. The [implemented sensor](../implementation/home-assistant.md#maintenance-charging)
+uses the separate base-information field `0x1000[52]`.
+**Hypothesis:** exact value `05` uniquely tracks the banner. Compare ordinary
+charging to 100% in scheduled mode and the transitions listed above on each
+model before relying on that hypothesis.

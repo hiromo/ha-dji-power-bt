@@ -38,6 +38,7 @@ class DjiPowerCapabilities:
     has_sdc_control: bool = False
     has_charging_mode: bool = False
     has_energy_optimization: bool = False
+    has_display_settings: bool = False
 
 
 _CAPABILITIES_BY_MODEL_CODE: dict[int, DjiPowerCapabilities] = {
@@ -53,6 +54,7 @@ _CAPABILITIES_BY_MODEL_CODE: dict[int, DjiPowerCapabilities] = {
     ),
     # Power 2000 exposes scheduled energy optimisation and tariff settings.
     0x94: DjiPowerCapabilities(
+        has_display_settings=True,
         usb_a_ports=4,
         usb_c_ports=4,
         sdc_ports=2,
@@ -77,6 +79,7 @@ _CAPABILITIES_BY_MODEL_CODE: dict[int, DjiPowerCapabilities] = {
         has_xt60_accessory=True,
     ),
     0x9E: DjiPowerCapabilities(
+        has_display_settings=True,
         usb_a_ports=2,
         usb_c_ports=3,
         sdc_ports=2,
@@ -90,6 +93,7 @@ _CAPABILITIES_BY_MODEL_CODE: dict[int, DjiPowerCapabilities] = {
     # Verified from Android DJI Home BLE captures. 0x100D contains AC, USB and
     # SDC interface records, and 0x101E contains slow/fast charging-mode records.
     0x98: DjiPowerCapabilities(
+        has_display_settings=True,
         usb_a_ports=2,
         usb_c_ports=2,
         usb_c_input=True,

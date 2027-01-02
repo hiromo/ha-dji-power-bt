@@ -215,6 +215,41 @@
     }
   },
   "entity": {
+    "select": {
+      "screen_timeout": {
+        "name": "Screen timeout",
+        "state": {
+          "10_s": "10 s",
+          "30_s": "30 s",
+          "1_min": "1 min",
+          "5_min": "5 min",
+          "30_min": "30 min",
+          "never": "Never"
+        }
+      },
+      "device_timeout": {
+        "name": "Device timeout",
+        "state": {
+          "30_min": "30 min",
+          "1_h": "1 h",
+          "3_h": "3 h",
+          "5_h": "5 h",
+          "12_h": "12 h",
+          "never": "Never"
+        }
+      },
+      "ac_output_timeout": {
+        "name": "AC output timeout",
+        "state": {
+          "30_min": "30 min",
+          "1_h": "1 h",
+          "3_h": "3 h",
+          "5_h": "5 h",
+          "12_h": "12 h",
+          "never": "Never"
+        }
+      }
+    },
     "sensor": {
       "tariff_period": {
         "name": "Tariff period",

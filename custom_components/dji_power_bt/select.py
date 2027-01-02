@@ -8,15 +8,17 @@ from homeassistant.components.select import SelectEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers.entity import EntityCategory
 
 from .entity import DjiPowerEntity
 from .manager import DjiPowerManager
+from .protocol_config import DISPLAY_SETTINGS
 
 
 @dataclass(frozen=True, slots=True)
 class SelectDescription:
     key: str
-    name: str
+    name: str | None
     options_fn: Callable[[DjiPowerManager], list[str]]
     current_fn: Callable[[DjiPowerManager], str | None]
     select_fn: Callable[[DjiPowerManager, str], object]
@@ -31,6 +33,19 @@ async def _set_energy_optimization(manager: DjiPowerManager, option: str) -> Non
 
 async def _set_charging_mode(manager: DjiPowerManager, option: str) -> None:
     await manager.async_set_charging_mode(option)
+
+
+def _display_select(key: str, icon: str) -> SelectDescription:
+    return SelectDescription(
+        key=key,
+        name=None,
+        options_fn=lambda _m: list(DISPLAY_SETTINGS[key][1]),
+        current_fn=lambda m: m.state.config.display_option(key) if m.state.config else None,
+        select_fn=lambda m, option: m.async_set_display_setting(key, option),
+        supported_fn=lambda m: m.capabilities.has_display_settings,
+        available_fn=lambda m: m.state.config is not None and 0x100C in m.state.config.setting_records,
+        icon=icon,
+    )
 
 
 SELECTS: tuple[SelectDescription, ...] = (
@@ -64,6 +79,9 @@ SELECTS: tuple[SelectDescription, ...] = (
         ),
         icon="mdi:battery-charging-high",
     ),
+    _display_select("screen_timeout", "mdi:monitor-off"),
+    _display_select("device_timeout", "mdi:power-sleep"),
+    _display_select("ac_output_timeout", "mdi:power-socket"),
 )
 
 
@@ -82,6 +100,9 @@ class DjiPowerSelect(DjiPowerEntity, SelectEntity):
     def __init__(self, manager: DjiPowerManager, description: SelectDescription) -> None:
         super().__init__(manager, description.key, description.name)
         self.description = description
+        if description.key in DISPLAY_SETTINGS:
+            self._attr_translation_key = description.key
+            self._attr_entity_category = EntityCategory.CONFIG
         if description.icon:
             self._attr_icon = description.icon
 

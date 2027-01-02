@@ -163,6 +163,11 @@ The latest 0x61 `0x3050` is `02 01 02 02 00 00 05`, with battery status
 charging; it is not a newly observed HMS error code. See the
 [dated evidence and reception gaps](hms-codes.md#2026-09-26-maintenance-charge-observation).
 
+**Observed (2027-01-02):** [Power 2000 and Auro 2000 Elite](hms-codes.md#2027-01-02-maintenance-charge-comparison)
+both show `05` at offset 6 with empty HMS reports near the maintenance banner.
+This remains a research observation. The [maintenance sensor](../implementation/home-assistant.md#maintenance-charging)
+uses only `0x1000[52]` from configuration snapshots.
+
 The structural parser is provisional. It records alarm ID, sensor index, report level, and reserved bytes when the body matches the known record shape.
 
 An empty body is `00 00 00 00`.

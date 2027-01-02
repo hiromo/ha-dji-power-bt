@@ -91,9 +91,14 @@ If you can't sign in, see [alternative setup and recovery options](docs/protocol
 - Battery state of charge, remaining time, temperature, firmware, and total
   input/output telemetry.
 - AC inlet/outlet, USB, SDC, 12 V, and XT60 telemetry when reported.
+- Maintenance charging binary sensor on Power 2000 and Power Auro 2000 Elite.
+  It reports the station's maintenance status independently of power flow and HMS alerts.
 - Charge/discharge limits, AC output, and model-specific SDC controls.
 - Scheduled-energy settings, all-day tariff presets and detailed tariff schedules on Power 2000 and Power Auro 2000 Elite.
 - Power 1000 Mini charging-mode selection.
+- Screen, device and AC output timeouts
+  on Power 2000, Power Auro 2000 Elite and Power 1000 Mini. See the
+  [configuration selects](docs/implementation/home-assistant.md#selects).
 - Sanitized diagnostics and bounded protocol capture without authentication
   traffic.
 

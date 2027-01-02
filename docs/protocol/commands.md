@@ -37,10 +37,12 @@ The device does not necessarily return every requested key. Returned-key presenc
 
 Known parsed records include:
 
-- `0x1000`: base information including firmware strings;
+- `0x1000`: base information including firmware strings and the read-only
+  [maintenance status](packet-format.md#configuration-record-0x1000) at offset 52
+  in broad reads and 0x62 reports;
 - `0x1005`: charge/discharge limits;
 - `0x1006`: retained for safe write preservation where present;
-- `0x100C`: [device, screen and AC timeouts](packet-format.md#power-2000-timeouts-0x100c), app-matched on Power 2000;
+- `0x100C`: [device, screen and AC timeouts](packet-format.md#timeout-settings-0x100c), verified in reports on Power 2000, Auro 2000 Elite and Power 1000 Mini;
 - `0x100D`: nested output-interface state table (`0x1014` records);
 - `0x100E`: redacted identifier/command companion record. For incoming
   0x60/0x62 only, see the [station rules candidate](packet-format.md#station-rules-candidate-in-0x100e).
@@ -156,6 +158,49 @@ Verification attempts are revisioned per property. If a newer write supersedes
 an older pending verification, the old attempt ends as
 `superseded_by_new_write`; a delayed report for the old revision must not
 override the newer target.
+
+### Timeout and temperature unit writes (0x100C)
+
+**Confirmed in DJI Home traffic on 2027-01-02 (JST)**. All 25 writes
+passed both frame CRC checks and received matching sequence replies.
+Times below cover the first through last target request in each session.
+
+| Model | Time | Request sequences (step 4) | Screen / device / AC / unit writes |
+|---|---|---|---|
+| Power Auro 2000 Elite | 18:36:08–18:36:41 | 10030–10062 | 3 / 2 / 2 / 2 |
+| Power 2000 | 18:37:15–18:37:37 | 10094–10122 | 2 / 2 / 2 / 2 |
+| Power 1000 Mini | 18:38:12–18:38:32 | 10158–10186 | 2 / 2 / 2 / 2 |
+
+**Observed** ATT Write Request (opcode `12`) carrying a 64-byte frame
+from `02` to `AB`, type `20`, set `5A`, command `63`. The 51-byte payload
+always contained these fields in order, including for unit changes.
+
+1. Common 16-byte header (`00 00 10 00`, Unix milliseconds as u64le, four zeros).
+2. `0c 10 0d 00` and the [complete 13-byte value](packet-format.md#timeout-settings-0x100c).
+   Only one field differed from the preceding configuration.
+3. `0e 10 0e 00 0c 00` followed by the 12 ASCII characters `1f00efffff7f`.
+   This outbound companion differs in length and position from the existing
+   HA builders using `1800efffff`. Whether alternatives work here is unknown.
+
+All 25 type `80` replies to `0x63` carried a keyed header followed by
+`0e 10 04 00 00 00 00 00 0c 10 04 00 00 00 00 00`. Both results were
+zero in reverse key order. Match by key. The app then sent three `0x60`
+requests with successive sequences, waiting for each reply. The 61-byte
+broad request came first, then `00 01 10` and `00 04 10`. All 25 broad
+responses matched the entire requested value within 0.204–0.972 s of
+the write. Some edits were superseded before a matching `0x62` arrived.
+This describes the app's behavior. Whether the short reads are needed
+for any other purpose is unknown.
+
+HA uses the captured request layout for the three timeout controls. Each edit
+uses one complete record from a recent snapshot, preserving all other fields.
+If a report conflicts with a pending write, refresh before the next edit
+to avoid copying a stale sibling field.
+Both result keys must succeed. The three controls share one verification
+revision. Compare all 13 bytes, including the unchanged temperature unit at
+offset 12, in subsequent reports and use the normal
+delayed broad readback after 12 seconds if needed. The extra app reads for
+0x1001 and 0x1004 are unrelated to this verification.
 
 ### Read-modify-write rules
 

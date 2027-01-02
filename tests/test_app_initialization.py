@@ -187,7 +187,8 @@ def test_initialization_buffers_reports_blocks_controls_and_keeps_ack(action):
     asyncio.run(scenario())
 
 
-def test_entity_publication_boundary_and_diagnostic_exceptions(monkeypatch):
+@pytest.fixture
+def entity_platforms(monkeypatch):
     import importlib.util
     import sys
     import types
@@ -221,7 +222,45 @@ def test_entity_publication_boundary_and_diagnostic_exceptions(monkeypatch):
         spec.loader.exec_module(m)
         return m
     load("entity")
-    sensor, number, select, switch, binary = [load(n) for n in ("sensor", "number", "select", "switch", "binary_sensor")]
+    return [load(n) for n in ("sensor", "number", "select", "switch", "binary_sensor")]
+
+
+@pytest.mark.parametrize("model", [0x94, 0x9E, 0x98, 0x97, None])
+def test_maintenance_sensor(entity_platforms, model):
+    from types import SimpleNamespace
+    binary = entity_platforms[-1]
+
+    async def scenario():
+        item = base.make_manager()
+        item.model_code = model
+        entities = []
+        await binary.async_setup_entry(None, SimpleNamespace(runtime_data=item), entities.extend)
+        assert isinstance(entities[0], binary.DjiPowerBleConnectedBinarySensor)
+        if model not in (0x94, 0x9E):
+            assert len(entities) == 1
+            return
+        _, sensor = entities
+        assert sensor._attr_name == "Maintenance charging"
+        assert sensor._attr_unique_id == item.address.lower().replace(":", "_") + "_maintenance_charging"
+        item.state.connected = item.state.authenticated = True
+        item.state.connection_phase = "initial_config"
+        item.state.metrics.raw_0x3050_hex = "02 01 02 02 00 00 05"
+        for cmd, code, expected in ((0x60, 1, False), (0x62, 2, True), (0x62, 0, None),
+                                    (0x62, 2, True), (0x62, None, None)):
+            payload = tlv(0x1000, bytes(52) + bytes([code])) if code is not None else b""
+            item._apply_config(protocol.parse_power_config(payload, source_cmd_id=cmd), source=hex(cmd))
+            if cmd == 0x60:
+                assert not sensor.available and sensor.is_on is None
+                item.state.connection_phase = "ready"
+            assert sensor.available and sensor.is_on is expected
+        item.state.connected = False
+        assert not sensor.available
+
+    asyncio.run(scenario())
+
+
+def test_entity_publication_boundary_and_diagnostic_exceptions(entity_platforms):
+    sensor, number, select, switch, binary = entity_platforms
     async def scenario():
         from test_ble_reliability import config
         item = base.make_manager()

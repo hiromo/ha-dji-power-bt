@@ -135,7 +135,11 @@ The semantics of alarm IDs, sensor indexes, and report levels remain reverse-eng
 `0x1000` contains at least firmware strings shared by Power 2000 and Power 1000 Mini:
 
 - bytes `[7:23]`: station/main firmware ASCII, NUL terminated;
-- bytes `[24:40]`: communication-module firmware ASCII, NUL terminated.
+- bytes `[24:40]`: communication-module firmware ASCII, NUL terminated;
+- byte `[52]` (zero-based, **Inferred** on Power 2000 and Auro 2000 Elite):
+  `01` maintenance inactive, `02` active. Require one complete top-level
+  0x1000 with at least 53 value bytes. Missing, duplicate or short records
+  and all other codes yield unknown. See the [paired observations](model-differences.md#maintenance-comparison-across-models-2027-01-02).
 
 Other fields in this record are intentionally not assigned production semantics yet. Several are strong product/revision/capability candidates; see `unknowns.md`.
 
@@ -152,10 +156,26 @@ contains three little-endian u32 candidates in seconds, followed by a byte.
 | 8 | `08 07 00 00` | AC output auto off | 1800 s (30 min) |
 | 12 | `00` | Unknown | Unverified |
 
-The field order remains **Inferred**.
-The device and AC settings were equal. A capture with different values
-would distinguish their offsets independently. These settings alone do
-not establish when the station starts the idle timer.
+The equal device and AC values left their order uncertain in this sample.
+
+## Timeout settings (0x100C)
+
+**Confirmed read layout (2027-01-02)** on Power 2000, Power Auro 2000 Elite
+and Power 1000 Mini. Each model's two HA diagnostics contained a 13-byte
+record in `rx_0x62` (header `0c 10 0d 00`). The first 12 bytes matched
+the distinct DJI Home settings on all three models as little-endian u32 seconds.
+
+| Offset | Setting | A | B |
+|---:|---|---|---|
+| 0 | Device auto power off | `10 0e 00 00` (1 h) | `00 00 00 00` (never) |
+| 4 | Screen timeout | `0a 00 00 00` (10 s) | `2c 01 00 00` (5 min) |
+| 8 | AC output auto off | `30 2a 00 00` (3 h) | `c0 a8 00 00` (12 h) |
+
+**Confirmed** by [DJI Home writes and readback](commands.md#timeout-and-temperature-unit-writes-0x100c)
+on the same three models. Offset 12 is the temperature unit selector.
+Changing it left bytes 0–11 intact. The operator selected Fahrenheit (`02`)
+then Celsius (`01`) on each model. The [initial zero](unknowns.md#0x100c-trailing-byte)
+remains unknown. The reports do not establish when idle timers start.
 
 ## Power 2000 accessory table 0x1001 / 0x100F
 

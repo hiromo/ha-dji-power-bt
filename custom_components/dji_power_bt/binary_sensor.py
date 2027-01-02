@@ -11,7 +11,22 @@ from .manager import DjiPowerManager
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry, async_add_entities) -> None:
     manager: DjiPowerManager = entry.runtime_data
-    async_add_entities([DjiPowerBleConnectedBinarySensor(manager)])
+    entities: list[BinarySensorEntity] = [DjiPowerBleConnectedBinarySensor(manager)]
+    if manager.model_code in (0x94, 0x9E):
+        entities.append(DjiPowerMaintenanceChargingBinarySensor(manager))
+    async_add_entities(entities)
+
+
+class DjiPowerMaintenanceChargingBinarySensor(DjiPowerEntity, BinarySensorEntity):
+    """Maintenance charge status reported in the station's base information."""
+
+    def __init__(self, manager: DjiPowerManager) -> None:
+        super().__init__(manager, "maintenance_charging", "Maintenance charging")
+
+    @property
+    def is_on(self) -> bool | None:
+        cfg = self.manager.state.config
+        return cfg.maintenance_charging if self.available and cfg is not None else None
 
 
 class DjiPowerBleConnectedBinarySensor(DjiPowerEntity, BinarySensorEntity):

@@ -454,11 +454,13 @@ class ManagerTransportMixin:
         if verification_key is None:
             verification_key = f"property_0x{expected_tlv:04x}"
 
-        if not write_result_ok(result, expected_tlv) or (
-            expected_flat_rate is not None and not write_result_ok(result, 0x102A)
+        if (
+            not write_result_ok(result, expected_tlv)
+            or (expected_tlv == 0x100C and not write_result_ok(result, 0x100E))
+            or (expected_flat_rate is not None and not write_result_ok(result, 0x102A))
         ):
             # A combined write may have applied only one property.
-            if expected_flat_rate is not None:
+            if expected_flat_rate is not None or expected_tlv == 0x100C:
                 self._last_config_report_monotonic = None
             self.state.last_write_result = f"0x{expected_tlv:04x} NG: {result}"
             self.state.reflection_confirmed = False
@@ -546,6 +548,8 @@ class ManagerTransportMixin:
         }
         if expected_setting is not None:
             expected["expected_setting"] = expected_setting
+        if expected_tlv == 0x100C and updated_setting is not None:
+            expected["display_record_hex"] = updated_setting.hex()
         if verify_period_prices:
             expected["verify_period_prices"] = True
         if expected_flat_rate is not None:
@@ -605,6 +609,8 @@ class ManagerTransportMixin:
             checks.append(cfg.auro_tariff_table_valid)
         if "flat_rate_hex" in expected:
             checks.append(cfg.setting_records.get(0x102A) == bytes.fromhex(expected["flat_rate_hex"]))
+        if "display_record_hex" in expected:
+            checks.append(cfg.setting_records.get(0x100C) == bytes.fromhex(expected["display_record_hex"]))
         if expected.get("expected_setting") is not None:
             key, target = expected["expected_setting"]
             if key == 0x1026:

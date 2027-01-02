@@ -128,6 +128,24 @@ protocol-group aggregate.
 
 ## Selects
 
+Power 2000, Power Auro 2000 Elite and Power 1000 Mini expose three timeout
+selects with English labels. Automations use the option keys below.
+
+| Entity key | Options |
+|---|---|
+| `screen_timeout` | `10_s`, `30_s`, `1_min`, `5_min`, `30_min`, `never` |
+| `device_timeout` | `30_min`, `1_h`, `3_h`, `5_h`, `12_h`, `never` |
+| `ac_output_timeout` | `30_min`, `1_h`, `3_h`, `5_h`, `12_h`, `never` |
+
+These selects require a ready connection and a single complete 13-byte
+[`0x100C` record](../protocol/commands.md#timeout-and-temperature-unit-writes-0x100c).
+An unrecognized timeout shows as unknown until explicitly replaced.
+Timeout writes preserve the station's temperature unit byte, including zero.
+Use DJI Home to change the station unit. Home Assistant uses its own display
+preferences.
+
+Other selects include
+
 - energy optimization mode on Power 2000 and Power Auro 2000 Elite;
 - charging mode on supported models, currently verified on Power 1000 Mini using the device-reported 0x101E table.
 
@@ -335,6 +353,31 @@ The disabled-by-default `battery_status_code` diagnostic sensor retains
 attributes named `raw_0x3010_hex`, `raw_0x3020_hex`, and `raw_0x3050_hex` for
 charging-inhibit investigation. These are evidence fields, not decoded
 availability or inhibit reasons.
+
+### Maintenance charging
+
+Power 2000 and Power Auro 2000 Elite expose a read-only **Maintenance charging**
+binary sensor (key `maintenance_charging`, enabled by default). It follows
+the normal manager readiness boundary and is unavailable outside ready state.
+The current broad 0x60 or 0x62 configuration snapshot supplies `0x1000[52]`.
+The [inferred mapping](../protocol/packet-format.md#configuration-record-0x1000)
+is on for `02`, off for `01`, unknown otherwise, including absent data.
+Off does not establish whether the battery is charging.
+
+No extra reads, control restrictions or HMS dependencies are introduced.
+`raw_0x3050_hex` remains available for [comparison](../protocol/hms-codes.md#2027-01-02-maintenance-charge-comparison)
+and never supplies a fallback.
+
+### HMS records (proposal only)
+
+- `hms_report_present` (HMS records present). On for a valid latest 0x66
+  with one or more records, including unknown IDs and level zero. Expose
+  all current IDs as hex strings and retain record details in diagnostics.
+  Off with an empty list for a valid empty report. Never latch historical
+  IDs. No problem device class or severity mapping until independently verified.
+
+Evaluate HMS independently so concurrent alerts remain visible during
+maintenance. Use unknown for missing or malformed reports.
 
 ## Deliberately omitted user surfaces
 

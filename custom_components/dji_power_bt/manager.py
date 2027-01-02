@@ -54,7 +54,10 @@ from .protocol import (
     update_0x1018_off_peak_power, update_0x1018_peak_discharge_enabled,
     tariff_schedule_signature, validate_local_auth_key,
 )
-from .protocol_config import ENERGY_SWITCH_LENGTHS, build_energy_setting_payload, effective_off_peak_minimum, tariff_price_units
+from .protocol_config import (
+    DISPLAY_SETTINGS, ENERGY_SWITCH_LENGTHS, build_display_setting_payload,
+    build_energy_setting_payload, effective_off_peak_minimum, tariff_price_units,
+)
 from .write_policy import (
     ACTIVE_WRITE_VERIFICATION, OFF_PEAK_POWER_WRITE_VERIFICATION, PERIODIC_TARIFF_VERIFICATION, snapshot_is_fresh,
 )
@@ -608,6 +611,35 @@ class DjiPowerManager(ManagerConnectionMixin, ManagerPayloadMixin, ManagerTransp
                 verification_key=f"output_{interface_type:02x}_{port_index}",
                 expected_output=(interface_type, port_index, enabled),
                 updated_output_states=updated_states,
+            )
+
+    async def async_set_display_setting(self, field: str, option: str) -> None:
+        """Serialize the three timeout selects sharing the same 0x100C record."""
+        if (
+            not self.capabilities.has_display_settings
+            or field not in DISPLAY_SETTINGS
+            or option not in DISPLAY_SETTINGS[field][1]
+        ):
+            raise HomeAssistantError("Unsupported display setting")
+        async with self._operation_lock:
+            await self._ensure_ready()
+            # A late report can replace an acknowledged value before verification.
+            # Refresh before a second edit would copy that older sibling field.
+            pending = self._pending_verifications.get("property_0x100c")
+            refresh = pending is not None and not self._config_matches_expected(pending.expected)
+            cfg = await self._config_for_write(
+                required_tlv=0x100C,
+                max_age_s=-1 if refresh else CONFIG_CACHE_MAX_AGE_SECONDS,
+                refresh_source="0x60_display_prewrite",
+            )
+            raw = cfg.setting_records.get(0x100C)
+            if raw is None:
+                raise HomeAssistantError("Complete 0x100C record unavailable")
+            payload, updated = build_display_setting_payload(raw, field, option)
+            if self._skip_unchanged_config_write(0x100C, updated == raw):
+                return
+            await self._send_0x63_and_apply(
+                payload, expected_tlv=0x100C, updated_setting=updated,
             )
 
     async def async_set_energy_setting(self, key: int, target: bool | int | float) -> None:

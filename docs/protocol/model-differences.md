@@ -174,6 +174,20 @@ independent of entity discovery.
 See [Auro energy and tariff records](packet-format.md#auro-energy-and-tariff-records)
 and [Auro configuration writes](commands.md#auro-configuration-writes) for capture and readback details.
 
+## 0x100C timeout options
+
+**Observed** by the operator in DJI Home on Power 2000, Power Auro 2000 Elite
+and Power 1000 Mini. All three offered 10 s, 30 s, 1 min, 5 min, 30 min and
+Never for the screen. Device and AC output each offered 30 min, 1 h, 3 h,
+5 h, 12 h and Never. The [A/B reports](packet-format.md#timeout-settings-0x100c)
+contain current values only. The A/B test used Never for the device.
+The [subsequent app capture](commands.md#timeout-and-temperature-unit-writes-0x100c)
+also showed Power 2000 writing zero for the screen and restoring 60 s.
+**Inferred** zero encodes Never for AC output as for the other two timers.
+The operator verified the option on all three models. No AC timeout of
+zero was observed in these samples. The integration offers this option
+and verifies it against the returned record like every other choice.
+
 ## 0x100D output-interface table
 
 Power 1000 Mini has been observed to enumerate nested `0x1014` records for AC outlet, USB-C ports, USB-A ports, and SDC.
@@ -364,6 +378,26 @@ and no maintenance-specific HMS ID is present in the retained history.
 **Hypothesis:** value `05` is a maintenance-charge state/reason; this single
 sample does not establish semantics across states, accessories, or models.
 See the [detailed evidence](hms-codes.md#2026-09-26-maintenance-charge-observation).
+
+### Maintenance comparison across models (2027-01-02)
+
+**Observed:** [paired samples](hms-codes.md#2027-01-02-maintenance-charge-comparison)
+repeat the Power 2000 observation and add Auro 2000 Elite (`0x9E`,
+`01.00.0400`). Offset 6 is `05` on both. It is the final byte only on
+Power 2000 (7 bytes vs 12 on Auro). Other layouts and models are **Unknown**.
+
+**Observed:** both devices supplied 53-byte 0x1000 values. Times below are
+HA reception times (+09:00). Both nearby app screens showed maintenance.
+
+| Model | Earlier 0x60 / byte 52 | Latest 0x62 / byte 52 | App time |
+|---|---|---|---|
+| Power 2000 | 10:55:43 / `01` | 12:10:55 / `02` | 12:10:47 |
+| Auro 2000 Elite | 11:50:14 / `02` | 12:11:03 / `02` | 12:10:40 |
+
+**Inferred:** `0x1000[52]` indicates maintenance status on these two models.
+Power 2000 changed value between snapshots. No paired app screen establishes
+the earlier charging state or exact transition time. Limit the entity to
+`0x94` and `0x9E`. The presence of 0x1000 on Mini alone establishes no mapping.
 
 ## Rule for new models
 
